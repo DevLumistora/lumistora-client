@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Lumistora Cloud Storage security rules.
+//
+// Senders upload an ENCRYPTED capsule blob to shares/{uid}/{file}. They may
+// only write under their own uid prefix, with a size cap and the expected
+// content type. Nobody can read blobs directly — receiver downloads are
+// brokered by the Capsule Share service (Admin SDK) only after a valid code
+// redemption produces a short-lived ticket.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    match /shares/{uid}/{file} {
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 50 * 1024 * 1024
+        && request.resource.contentType == 'application/octet-stream';
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      // Downloads go through the Capsule Share API, never directly.
+      allow read: if false;
+    }
+
+    // Default deny.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "lumistora-vision-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App Check protected Cloud Vision proxy for Lumistora",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-admin": "^12.7.0",
+    "google-auth-library": "^9.15.1"
+  }
+}

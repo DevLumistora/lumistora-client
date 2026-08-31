@@ -1,6 +1,6 @@
 # Shopping Proxy — Deploy to Cloud Run
 
-This service reads **eBay API credentials** from Google Secret Manager and exposes a normalized product search endpoint for the SnapCapsule iOS app. The iOS client never talks to eBay directly — all requests go through this proxy.
+This service reads **eBay API credentials** from Google Secret Manager and exposes a normalized product search endpoint for the Lumistora iOS app. The iOS client never talks to eBay directly — all requests go through this proxy.
 
 ## What this service does
 
@@ -22,7 +22,7 @@ This service reads **eBay API credentials** from Google Secret Manager and expos
 
 ## Prerequisites
 
-- Google Cloud project (same as other SnapCapsule proxies)
+- Google Cloud project (same as other Lumistora proxies)
 - `gcloud` CLI installed and authenticated
 - eBay developer account with Browse API access
 

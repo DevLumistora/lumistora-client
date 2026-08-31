@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// Lumistora Firestore security rules.
+//
+// Share manifests are managed EXCLUSIVELY by the Capsule Share service via the
+// Admin SDK (which bypasses these rules). Clients are denied all direct access
+// to the shares collection, so a compromised client can never enumerate codes,
+// read other users' manifests, or tamper with redemption counts.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Capsule share records — server-only (managed via the Admin SDK). Clients
+    // never read or write shares directly; delivery goes through the service.
+    match /shares/{shareId} {
+      allow read, write: if false;
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Public username directory. Any signed-in user may look up a single handle
+    // (to address + E2E-encrypt a capsule) but may NOT enumerate the collection
+    // or write it — the Capsule Share service owns all writes via the Admin SDK.
+    match /usernames/{username} {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
+    // Per-user app data (profile/login record, block list) — strictly owner-scoped.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      match /{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // Content reports (Guideline 1.2). Authenticated users may file reports;
+    // nobody can read/modify them from the client — the team reviews server-side.
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+                    && request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // Default deny.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

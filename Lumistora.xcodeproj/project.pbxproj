@@ -1,0 +1,718 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		355EC7FA2FFC1E2E00B2D19B /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 355EC7F92FFC1E2E00B2D19B /* FirebaseStorage */; };
+		355EC7FC2FFC1E4200B2D19B /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 355EC7FB2FFC1E4200B2D19B /* FirebaseAnalytics */; };
+		355EC7FE2FFC1E5200B2D19B /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 355EC7FD2FFC1E5200B2D19B /* FirebaseAppCheck */; };
+		A18C4A9630A8C10100F1A001 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = A18C4A9530A8C10100F1A001 /* FirebaseCrashlytics */; };
+		C3A7F7D52ED07F3B00F49C52 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C3A7F7D42ED07F3B00F49C52 /* FirebaseAuth */; };
+		C3A7F7D72ED07F3B00F49C52 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = C3A7F7D62ED07F3B00F49C52 /* FirebaseCore */; };
+		C3A7F7D92ED07F3B00F49C52 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = C3A7F7D82ED07F3B00F49C52 /* FirebaseFirestore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C3ED3E892DE3A9A70028180D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C3ED3E732DE3A9A60028180D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C3ED3E7A2DE3A9A60028180D;
+			remoteInfo = Lumistora;
+		};
+		C3ED3E932DE3A9A70028180D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C3ED3E732DE3A9A60028180D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C3ED3E7A2DE3A9A60028180D;
+			remoteInfo = Lumistora;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		C3ED3E7B2DE3A9A60028180D /* Lumistora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lumistora.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C3ED3E882DE3A9A70028180D /* LumistoraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LumistoraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C3ED3E922DE3A9A70028180D /* LumistoraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LumistoraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		35442292301BE21300346351 /* Exceptions for "Lumistora" folder in "Lumistora" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C3ED3E7A2DE3A9A60028180D /* Lumistora */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		C3ED3E7D2DE3A9A60028180D /* Lumistora */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				35442292301BE21300346351 /* Exceptions for "Lumistora" folder in "Lumistora" target */,
+			);
+			path = Lumistora;
+			sourceTree = "<group>";
+		};
+		C3ED3E8B2DE3A9A70028180D /* LumistoraTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LumistoraTests;
+			sourceTree = "<group>";
+		};
+		C3ED3E952DE3A9A70028180D /* LumistoraUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LumistoraUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C3ED3E782DE3A9A60028180D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C3A7F7D52ED07F3B00F49C52 /* FirebaseAuth in Frameworks */,
+				355EC7FA2FFC1E2E00B2D19B /* FirebaseStorage in Frameworks */,
+				C3A7F7D72ED07F3B00F49C52 /* FirebaseCore in Frameworks */,
+				355EC7FC2FFC1E4200B2D19B /* FirebaseAnalytics in Frameworks */,
+				355EC7FE2FFC1E5200B2D19B /* FirebaseAppCheck in Frameworks */,
+				A18C4A9630A8C10100F1A001 /* FirebaseCrashlytics in Frameworks */,
+				C3A7F7D92ED07F3B00F49C52 /* FirebaseFirestore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E852DE3A9A70028180D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E8F2DE3A9A70028180D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		355EC7F82FFC1E2E00B2D19B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		C3ED3E722DE3A9A60028180D = {
+			isa = PBXGroup;
+			children = (
+				C3ED3E7D2DE3A9A60028180D /* Lumistora */,
+				C3ED3E8B2DE3A9A70028180D /* LumistoraTests */,
+				C3ED3E952DE3A9A70028180D /* LumistoraUITests */,
+				355EC7F82FFC1E2E00B2D19B /* Frameworks */,
+				C3ED3E7C2DE3A9A60028180D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C3ED3E7C2DE3A9A60028180D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C3ED3E7B2DE3A9A60028180D /* Lumistora.app */,
+				C3ED3E882DE3A9A70028180D /* LumistoraTests.xctest */,
+				C3ED3E922DE3A9A70028180D /* LumistoraUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C3ED3E7A2DE3A9A60028180D /* Lumistora */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C3ED3E9C2DE3A9A70028180D /* Build configuration list for PBXNativeTarget "Lumistora" */;
+			buildPhases = (
+				C3ED3E772DE3A9A60028180D /* Sources */,
+				C3ED3E782DE3A9A60028180D /* Frameworks */,
+				C3ED3E792DE3A9A60028180D /* Resources */,
+				A18C4A9730A8C10100F1A001 /* Upload Crashlytics Symbols */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C3ED3E7D2DE3A9A60028180D /* Lumistora */,
+			);
+			name = Lumistora;
+			packageProductDependencies = (
+				C3A7F7D42ED07F3B00F49C52 /* FirebaseAuth */,
+				C3A7F7D62ED07F3B00F49C52 /* FirebaseCore */,
+				C3A7F7D82ED07F3B00F49C52 /* FirebaseFirestore */,
+				355EC7F92FFC1E2E00B2D19B /* FirebaseStorage */,
+				355EC7FB2FFC1E4200B2D19B /* FirebaseAnalytics */,
+				355EC7FD2FFC1E5200B2D19B /* FirebaseAppCheck */,
+				A18C4A9530A8C10100F1A001 /* FirebaseCrashlytics */,
+			);
+			productName = Lumistora;
+			productReference = C3ED3E7B2DE3A9A60028180D /* Lumistora.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C3ED3E872DE3A9A70028180D /* LumistoraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C3ED3E9F2DE3A9A70028180D /* Build configuration list for PBXNativeTarget "LumistoraTests" */;
+			buildPhases = (
+				C3ED3E842DE3A9A70028180D /* Sources */,
+				C3ED3E852DE3A9A70028180D /* Frameworks */,
+				C3ED3E862DE3A9A70028180D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C3ED3E8A2DE3A9A70028180D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C3ED3E8B2DE3A9A70028180D /* LumistoraTests */,
+			);
+			name = LumistoraTests;
+			productName = LumistoraTests;
+			productReference = C3ED3E882DE3A9A70028180D /* LumistoraTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C3ED3E912DE3A9A70028180D /* LumistoraUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C3ED3EA22DE3A9A70028180D /* Build configuration list for PBXNativeTarget "LumistoraUITests" */;
+			buildPhases = (
+				C3ED3E8E2DE3A9A70028180D /* Sources */,
+				C3ED3E8F2DE3A9A70028180D /* Frameworks */,
+				C3ED3E902DE3A9A70028180D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C3ED3E942DE3A9A70028180D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C3ED3E952DE3A9A70028180D /* LumistoraUITests */,
+			);
+			name = LumistoraUITests;
+			productName = LumistoraUITests;
+			productReference = C3ED3E922DE3A9A70028180D /* LumistoraUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C3ED3E732DE3A9A60028180D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1630;
+				LastUpgradeCheck = 1630;
+				TargetAttributes = {
+					C3ED3E7A2DE3A9A60028180D = {
+						CreatedOnToolsVersion = 16.3;
+					};
+					C3ED3E872DE3A9A70028180D = {
+						CreatedOnToolsVersion = 16.3;
+						TestTargetID = C3ED3E7A2DE3A9A60028180D;
+					};
+					C3ED3E912DE3A9A70028180D = {
+						CreatedOnToolsVersion = 16.3;
+						TestTargetID = C3ED3E7A2DE3A9A60028180D;
+					};
+				};
+			};
+			buildConfigurationList = C3ED3E762DE3A9A60028180D /* Build configuration list for PBXProject "Lumistora" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C3ED3E722DE3A9A60028180D;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C3A7F7D22ED07E6200F49C52 /* XCRemoteSwiftPackageReference "swift-algorithms" */,
+				C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C3ED3E7C2DE3A9A60028180D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C3ED3E7A2DE3A9A60028180D /* Lumistora */,
+				C3ED3E872DE3A9A70028180D /* LumistoraTests */,
+				C3ED3E912DE3A9A70028180D /* LumistoraUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C3ED3E792DE3A9A60028180D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E862DE3A9A70028180D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E902DE3A9A70028180D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A18C4A9730A8C10100F1A001 /* Upload Crashlytics Symbols */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+			);
+			name = "Upload Crashlytics Symbols";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C3ED3E772DE3A9A60028180D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E842DE3A9A70028180D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3ED3E8E2DE3A9A70028180D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C3ED3E8A2DE3A9A70028180D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C3ED3E7A2DE3A9A60028180D /* Lumistora */;
+			targetProxy = C3ED3E892DE3A9A70028180D /* PBXContainerItemProxy */;
+		};
+		C3ED3E942DE3A9A70028180D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C3ED3E7A2DE3A9A60028180D /* Lumistora */;
+			targetProxy = C3ED3E932DE3A9A70028180D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		C3ED3E9A2DE3A9A70028180D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lumistora uses the camera to capture photos that can be analyzed with trusted AI services (like Google Cloud Vision via our secure backend) to automatically detect objects and help organize your photo collection.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.4;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		C3ED3E9B2DE3A9A70028180D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lumistora uses the camera to capture photos that can be analyzed with trusted AI services (like Google Cloud Vision via our secure backend) to automatically detect objects and help organize your photo collection.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.4;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C3ED3E9D2DE3A9A70028180D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Lumistora/Lumistora.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Lumistora/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lumistora;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lumistora uses the camera to capture photos that can be analyzed with trusted AI services (like Google Cloud Vision via our secure backend) to automatically detect objects and help organize your photo collection.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lumistora uses the microphone so you can search your photo library with voice commands.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Lumistora converts your spoken photo search requests into text so the assistant can find matching images.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistora;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C3ED3E9E2DE3A9A70028180D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Lumistora/Lumistora.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Lumistora/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lumistora;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lumistora uses the camera to capture photos that can be analyzed with trusted AI services (like Google Cloud Vision via our secure backend) to automatically detect objects and help organize your photo collection.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lumistora uses the microphone so you can search your photo library with voice commands.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Lumistora converts your spoken photo search requests into text so the assistant can find matching images.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistora;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C3ED3EA02DE3A9A70028180D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistoraTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lumistora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lumistora";
+			};
+			name = Debug;
+		};
+		C3ED3EA12DE3A9A70028180D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistoraTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lumistora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lumistora";
+			};
+			name = Release;
+		};
+		C3ED3EA32DE3A9A70028180D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistoraUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Lumistora;
+			};
+			name = Debug;
+		};
+		C3ED3EA42DE3A9A70028180D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2USALF9GCQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumistora.lumistoraUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Lumistora;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C3ED3E762DE3A9A60028180D /* Build configuration list for PBXProject "Lumistora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C3ED3E9A2DE3A9A70028180D /* Debug */,
+				C3ED3E9B2DE3A9A70028180D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C3ED3E9C2DE3A9A70028180D /* Build configuration list for PBXNativeTarget "Lumistora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C3ED3E9D2DE3A9A70028180D /* Debug */,
+				C3ED3E9E2DE3A9A70028180D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C3ED3E9F2DE3A9A70028180D /* Build configuration list for PBXNativeTarget "LumistoraTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C3ED3EA02DE3A9A70028180D /* Debug */,
+				C3ED3EA12DE3A9A70028180D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C3ED3EA22DE3A9A70028180D /* Build configuration list for PBXNativeTarget "LumistoraUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C3ED3EA32DE3A9A70028180D /* Debug */,
+				C3ED3EA42DE3A9A70028180D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C3A7F7D22ED07E6200F49C52 /* XCRemoteSwiftPackageReference "swift-algorithms" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-algorithms.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.2.1;
+			};
+		};
+		C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.6.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		355EC7F92FFC1E2E00B2D19B /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
+		355EC7FB2FFC1E4200B2D19B /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
+		};
+		355EC7FD2FFC1E5200B2D19B /* FirebaseAppCheck */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAppCheck;
+		};
+		A18C4A9530A8C10100F1A001 /* FirebaseCrashlytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCrashlytics;
+		};
+		C3A7F7D42ED07F3B00F49C52 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		C3A7F7D62ED07F3B00F49C52 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		C3A7F7D82ED07F3B00F49C52 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C3A7F7D32ED07EBB00F49C52 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C3ED3E732DE3A9A60028180D /* Project object */;
+}

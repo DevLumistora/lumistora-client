@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "bucket": "lumistora-prod.firebasestorage.app",
+    "rules": "storage.rules"
+  }
+}

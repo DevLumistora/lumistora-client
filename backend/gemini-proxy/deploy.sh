@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Deploy SnapCapsule Gemini proxy to Cloud Run (same project/region as Vision proxy).
+# Deploy Lumistora Gemini proxy to Cloud Run (same project/region as Vision proxy).
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-savvy-droplet-476005-d6}"
-REGION="${REGION:-europe-west1}"
+PROJECT_ID="${PROJECT_ID:-lumistora-prod}"
+REGION="${REGION:-us-west1}"
 SERVICE_NAME="${SERVICE_NAME:-gemini-proxy}"
 SECRET_NAME="${SECRET_NAME:-GEMINI_API}"
+RUN_SA="${RUN_SA:-lumistora-gemini-runtime@${PROJECT_ID}.iam.gserviceaccount.com}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-echo "==> SnapCapsule Gemini proxy deploy"
+echo "==> Lumistora Gemini proxy deploy"
 echo "    Project: $PROJECT_ID"
 echo "    Region:  $REGION"
 echo "    Service: $SERVICE_NAME"
+echo "    Runtime: $RUN_SA"
 echo ""
 
 if ! command -v gcloud >/dev/null 2>&1; then
@@ -33,11 +35,13 @@ if ! gcloud secrets describe "$SECRET_NAME" --project="$PROJECT_ID" >/dev/null 2
   echo "  echo -n 'YOUR_GEMINI_API_KEY' | gcloud secrets create $SECRET_NAME --data-file=- --project=$PROJECT_ID"
   exit 1
 fi
+if [[ -z "$(gcloud secrets versions list "$SECRET_NAME" --project="$PROJECT_ID" \
+  --filter='state:ENABLED' --limit=1 --format='value(name)')" ]]; then
+  echo "ERROR: Secret '$SECRET_NAME' has no enabled version."
+  exit 1
+fi
 
 echo "==> Granting Cloud Run access to secret..."
-PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-RUN_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-
 gcloud secrets add-iam-policy-binding "$SECRET_NAME" \
   --project="$PROJECT_ID" \
   --member="serviceAccount:${RUN_SA}" \
@@ -54,10 +58,15 @@ gcloud run deploy "$SERVICE_NAME" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --source=. \
+  --service-account="$RUN_SA" \
   --allow-unauthenticated \
   --set-secrets="${SECRET_NAME}=${SECRET_NAME}:latest" \
-  --set-env-vars="GEMINI_MODEL=gemini-2.5-flash-lite" \
+  --set-env-vars="GEMINI_MODEL=gemini-2.5-flash-lite,APP_CHECK_ENFORCE=true" \
   --quiet
+
+gcloud run services update "$SERVICE_NAME" \
+  --project="$PROJECT_ID" --region="$REGION" --no-invoker-iam-check --quiet \
+  2>/dev/null || true
 
 PROXY_URL="$(gcloud run services describe "$SERVICE_NAME" \
   --project="$PROJECT_ID" \
@@ -68,7 +77,7 @@ echo ""
 echo "==> Deployed successfully!"
 echo "    Proxy URL: $PROXY_URL"
 echo ""
-echo "==> Testing proxy..."
+echo "==> Verifying App Check protection..."
 HTTP_CODE="$(curl -s -o /tmp/gemini-proxy-test.json -w "%{http_code}" -X POST "$PROXY_URL" \
   -H "Content-Type: application/json" \
   -d '{"transcript":"find me nike related pics"}')"
@@ -78,12 +87,11 @@ head -c 500 /tmp/gemini-proxy-test.json 2>/dev/null || true
 echo ""
 echo ""
 
-if [[ "$HTTP_CODE" != "200" ]]; then
-  echo "WARNING: Test request did not return 200. Check Secret Manager value for $SECRET_NAME and Cloud Run logs:"
-  echo "  gcloud run services logs read $SERVICE_NAME --project=$PROJECT_ID --region=$REGION --limit=50"
+if [[ "$HTTP_CODE" != "401" ]]; then
+  echo "WARNING: Unattested test request should return 401, got $HTTP_CODE."
   exit 1
 fi
 
 echo "==> Done. iOS app default URL should match:"
-echo "    https://gemini-proxy-937348762913.europe-west1.run.app"
+echo "    $PROXY_URL"
 echo "    (Update Config.plist GeminiProxyURL if your URL differs)"

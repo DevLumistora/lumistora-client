@@ -1,0 +1,8 @@
+.git
+.gitignore
+README.md
+PROTOCOL.md
+node_modules
+npm-debug.log
+.env
+.env.*

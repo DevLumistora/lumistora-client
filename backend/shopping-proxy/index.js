@@ -1,5 +1,5 @@
 /**
- * SnapCapsule Shopping proxy — Cloud Run
+ * Lumistora Shopping proxy — Cloud Run
  *
  * Reads EBAY_CLIENT_ID and EBAY_CLIENT_SECRET from the environment
  * (mounted from Google Secret Manager). Exposes eBay Browse API search
@@ -7,6 +7,7 @@
  */
 
 const express = require("express");
+const { requireAppCheck, appCheckEnforced } = require("./app-check");
 
 const PORT = process.env.PORT || 8080;
 const EBAY_CLIENT_ID = process.env.EBAY_CLIENT_ID;
@@ -365,14 +366,18 @@ function parseCountry(raw) {
 const app = express();
 
 app.get("/", (_req, res) => {
-  res.json({ status: "ok", service: "snapcapsule-shopping-proxy" });
+  res.json({
+    status: "ok",
+    service: "lumistora-shopping-proxy",
+    appCheck: appCheckEnforced() ? "enforced" : "off",
+  });
 });
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.get("/shopping/search", async (req, res) => {
+app.get("/shopping/search", requireAppCheck, async (req, res) => {
   try {
     const clientIp =
       req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ||

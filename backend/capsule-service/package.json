@@ -1,0 +1,17 @@
+{
+  "name": "lumistora-capsule-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-knowledge Cloud Run service for sharing Lumistora capsules between users",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-admin": "^12.7.0"
+  }
+}

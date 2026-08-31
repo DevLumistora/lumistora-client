@@ -1,8 +1,8 @@
 {
-  "name": "snapcapsule-gemini-proxy",
+  "name": "lumistora-gemini-proxy",
   "version": "1.0.0",
   "private": true,
-  "description": "Cloud Run proxy for SnapCapsule voice search (Gemini intent parsing)",
+  "description": "Cloud Run proxy for Lumistora voice search (Gemini intent parsing)",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "firebase-admin": "^12.7.0"
   }
 }

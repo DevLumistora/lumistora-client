@@ -1,6 +1,6 @@
 # Gemini Proxy — Deploy to Cloud Run
 
-This service reads **`GEMINI_API`** from Google Secret Manager and exposes an HTTP endpoint for the SnapCapsule iOS app (same pattern as the Vision proxy).
+This service reads **`GEMINI_API`** from Google Secret Manager and exposes an HTTP endpoint for the Lumistora iOS app (same pattern as the Vision proxy).
 
 ## Prerequisites
 

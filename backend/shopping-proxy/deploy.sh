@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Deploy SnapCapsule Shopping proxy to Cloud Run (same project/region as other proxies).
+# Deploy Lumistora Shopping proxy to Cloud Run (same project/region as other proxies).
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-savvy-droplet-476005-d6}"
-REGION="${REGION:-europe-west1}"
+PROJECT_ID="${PROJECT_ID:-lumistora-prod}"
+REGION="${REGION:-us-west1}"
 SERVICE_NAME="${SERVICE_NAME:-shopping-proxy}"
+RUN_SA="${RUN_SA:-lumistora-shopping-runtime@${PROJECT_ID}.iam.gserviceaccount.com}"
 
 REQUIRED_SECRETS=(EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_ENVIRONMENT)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-echo "==> SnapCapsule Shopping proxy deploy"
+echo "==> Lumistora Shopping proxy deploy"
 echo "    Project: $PROJECT_ID"
 echo "    Region:  $REGION"
 echo "    Service: $SERVICE_NAME"
+echo "    Runtime: $RUN_SA"
 echo ""
 
 if ! command -v gcloud >/dev/null 2>&1; then
@@ -35,12 +37,14 @@ for SECRET_NAME in "${REQUIRED_SECRETS[@]}"; do
     echo "  echo -n 'YOUR_VALUE' | gcloud secrets create $SECRET_NAME --data-file=- --project=$PROJECT_ID"
     exit 1
   fi
+  if [[ -z "$(gcloud secrets versions list "$SECRET_NAME" --project="$PROJECT_ID" \
+    --filter='state:ENABLED' --limit=1 --format='value(name)')" ]]; then
+    echo "ERROR: Secret '$SECRET_NAME' has no enabled version."
+    exit 1
+  fi
 done
 
 echo "==> Granting Cloud Run access to secrets..."
-PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-RUN_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-
 for SECRET_NAME in "${REQUIRED_SECRETS[@]}"; do
   gcloud secrets add-iam-policy-binding "$SECRET_NAME" \
     --project="$PROJECT_ID" \
@@ -59,9 +63,10 @@ gcloud run deploy "$SERVICE_NAME" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --source=. \
+  --service-account="$RUN_SA" \
   --allow-unauthenticated \
   --set-secrets="EBAY_CLIENT_ID=EBAY_CLIENT_ID:latest,EBAY_CLIENT_SECRET=EBAY_CLIENT_SECRET:latest,EBAY_ENVIRONMENT=EBAY_ENVIRONMENT:latest" \
-  --set-env-vars="AFFILIATE_ENABLED=false,CACHE_TTL_MINUTES=30" \
+  --set-env-vars="AFFILIATE_ENABLED=false,CACHE_TTL_MINUTES=30,APP_CHECK_ENFORCE=true" \
   --quiet
 
 echo "==> Disabling invoker IAM check for public access..."
@@ -116,7 +121,7 @@ if [[ "$HTTP_CODE" != "200" ]]; then
   exit 1
 fi
 
-echo "==> Testing product search (eBay production)..."
+echo "==> Verifying App Check protection..."
 SEARCH_CODE="$(curl -s -o /tmp/shopping-proxy-search.json -w "%{http_code}" \
   "$PROXY_URL/shopping/search?q=headphones&country=US&limit=3")"
 
@@ -125,9 +130,8 @@ head -c 400 /tmp/shopping-proxy-search.json 2>/dev/null || true
 echo ""
 echo ""
 
-if [[ "$SEARCH_CODE" != "200" ]]; then
-  echo "WARNING: Search test did not return 200. Check eBay credentials and Cloud Run logs:"
-  echo "  gcloud run services logs read $SERVICE_NAME --project=$PROJECT_ID --region=$REGION --limit=50"
+if [[ "$SEARCH_CODE" != "401" ]]; then
+  echo "WARNING: Unattested search should return 401, got $SEARCH_CODE."
   exit 1
 fi
 

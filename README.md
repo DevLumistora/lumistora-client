@@ -1,4 +1,4 @@
-# SnapCapsule
+# Lumistora
 
 An AI-powered photo management iOS application that uses Google Cloud Vision API and Apple Vision Framework to intelligently analyze, organize, and search through your photo collection.
 
@@ -9,15 +9,23 @@ An AI-powered photo management iOS application that uses Google Cloud Vision API
 - 🏷️ **Automatic Tagging**: Images are automatically tagged with detected objects, scenes, labels, and brands
 - 📦 **Capsule Organization**: Organize photos into capsules (albums) with configurable image limits
 - 🎨 **Brand Detection**: Automatically detect brands and products in images
-- 💾 **Local Storage**: All data stored locally using Core Data
-- 🔐 **Privacy First**: No cloud authentication required - works completely offline
+- 🤝 **In-app Capsule Sharing (E2E encrypted)**: Send a capsule directly to another user by their **@username** — encrypted on-device and wrapped to the recipient's key, so the server never sees your photos. It lands in their **inbox** to accept or decline. Nothing leaves the app.
+- 🛍️ **Shoppable Received Capsules**: Tap a detected item in a received photo to shop it (eBay)
+- 📱 **Phone-verified identity + @username**: Anonymous by default; a verified phone number and a unique username establish a durable identity when sharing (Sign in with Apple optional for recovery)
+- 📊 **Minimal first-party analytics**: Login and key-activity tracking via Firebase (no cross-app tracking, no ATT prompt)
+- 💾 **Local-first Storage**: Your photos and metadata stay on device (Core Data); only explicitly shared capsules leave it, encrypted
+- 🔐 **Privacy & Safety**: App Check (App Attest), report/block, EULA, in-app account deletion
 
 ## Requirements
 
-- iOS 15.0+
-- Xcode 14.0+
-- CocoaPods (for dependency management)
-- Google Cloud Vision API key
+- iOS 18.4+
+- Xcode 16+
+- Swift Package Manager (Firebase + Apple packages; no CocoaPods)
+- A Firebase project + `GoogleService-Info.plist` (see [CONFIGURATION.md](CONFIGURATION.md))
+
+> **Setting up sharing / accounts / analytics for the first time?**
+> Follow **[CONFIGURATION.md](CONFIGURATION.md)** — it lists every console/config
+> step (Firebase, Phone Auth + APNs, App Check, backend deploy) with example inputs.
 
 ## Installation
 
@@ -25,7 +33,7 @@ An AI-powered photo management iOS application that uses Google Cloud Vision API
 
 ```bash
 git clone <repository-url>
-cd "snap capsule"
+cd "Lumistora"
 ```
 
 ### 2. Install Dependencies
@@ -60,7 +68,7 @@ The `.env` file is gitignored. Values there are **not** read automatically by th
 #### Option C: Secrets.plist (direct Gemini fallback for voice search)
 
 ```bash
-cp "snap capsule/Secrets.plist.example" "snap capsule/Secrets.plist"
+cp "Lumistora/Secrets.plist.example" "Lumistora/Secrets.plist"
 ```
 
 Set `GeminiAPIKey` only if you want voice search to call Gemini directly instead of the Cloud Run proxy. `Secrets.plist` is gitignored.
@@ -68,7 +76,7 @@ Set `GeminiAPIKey` only if you want voice search to call Gemini directly instead
 #### Option D: Config.plist (custom proxy URL)
 
 ```bash
-cp "snap capsule/Config.plist.example" "snap capsule/Config.plist"
+cp "Lumistora/Config.plist.example" "Lumistora/Config.plist"
 ```
 
 Set `GeminiProxyURL` if your deployed proxy URL differs from the app default. See `backend/gemini-proxy/README.md` for deploy steps.
@@ -76,7 +84,7 @@ Set `GeminiProxyURL` if your deployed proxy URL differs from the app default. Se
 ### 4. Open the Workspace
 
 ```bash
-open "snap capsule.xcworkspace"
+open "Lumistora.xcworkspace"
 ```
 
 **Important**: Always open the `.xcworkspace` file (not `.xcodeproj`) when using CocoaPods.
@@ -90,9 +98,9 @@ open "snap capsule.xcworkspace"
 ## Project Structure
 
 ```
-snap capsule/
-├── snap capsule/              # Main app source code
-│   ├── SnapCapsuleApp.swift   # App entry point
+Lumistora/
+├── Lumistora/              # Main app source code
+│   ├── LumistoraApp.swift   # App entry point
 │   ├── ContentView.swift      # Main UI view
 │   ├── CameraView.swift       # Camera interface
 │   ├── CapsuleRepositoryView.swift  # Album management
@@ -101,8 +109,8 @@ snap capsule/
 │   ├── MetadataManager.swift  # Core Data operations
 │   ├── UserManager.swift      # User management
 │   └── Assets.xcassets/       # App assets
-├── snap capsuleTests/         # Unit tests
-├── snap capsuleUITests/       # UI tests
+├── LumistoraTests/         # Unit tests
+├── LumistoraUITests/       # UI tests
 ├── Podfile                    # CocoaPods dependencies
 └── README.md                  # This file
 ```
@@ -116,24 +124,58 @@ snap capsule/
 
 ### Core Components
 
-- **Core Data**: Local data persistence for users, albums, and images
-- **Google Vision API**: Cloud-based image analysis for labels, objects, brands
+- **Core Data**: Local-first persistence for users, albums, and images
+- **Google Vision API** (via Cloud Run proxy): image analysis for labels, objects, brands
 - **Apple Vision Framework**: On-device image analysis
 - **SwiftUI**: Modern declarative UI framework
+- **Firebase Auth (Phone + optional Apple)**: identity, anonymous-first
+- **Firebase App Check (App Attest)**: backend request integrity
+- **Capsule Share service** (Cloud Run) + **Firestore** + **Cloud Storage**: the
+  zero-knowledge broker for directed, E2E-encrypted capsule transfer + the @username directory
+- **Firebase Analytics + Firestore `users/{uid}`**: minimal first-party usage/login tracking
+
+### Source layout (modules)
+
+```
+Lumistora/
+├── Auth/            # AuthManager (phone + Apple), phone-auth UI, App Check factory
+├── Identity/        # CapsuleKeyStore (X25519 keychain), ProfileManager, username setup UI
+├── Networking/      # BackendClient (ID token + App Check headers)
+├── Sharing/         # crypto + key-wrap, SCAP1 bundle, share service, importer, pick-recipient + inbox UI
+├── Analytics/       # AnalyticsService, UserActivityRecorder (Firestore)
+└── Compliance/      # moderation (report/block), account deletion, EULA, account UI
+```
 
 ### Data Model
 
-- **UserEntity**: Represents a user with email and album preferences
-- **AlbumEntity**: Represents a capsule/album with image limits
-- **ImageEntity**: Represents a photo with metadata and relationships
-- **LabelEntity, ColorEntity, ObjectEntity, SceneEntity**: Metadata tags
+- **UserEntity**: local user, keyed by `firebaseUID`, plus the chosen `username`
+- **AlbumEntity**: a capsule; received capsules carry `origin`, `isReadOnly`,
+  `shareId`, `senderId`, `senderUsername`, `senderName`, `receivedAt`
+- **ImageEntity**: a photo with metadata and relationships
+- **LabelEntity, ColorEntity, ObjectEntity, SceneEntity, BrandEntity, FaceEntity**: metadata tags
 
-## Security
+### Capsule sharing (directed, end-to-end encrypted)
 
-- ✅ API keys are never hardcoded in source code
-- ✅ Sensitive files (`.env`, `Secrets.plist`) are gitignored
-- ✅ No cloud authentication required
-- ✅ All data stored locally on device
+Photos + metadata are packaged (`SCAP1`) and encrypted on device with a random
+AES-256-GCM content key. That content key is **wrapped to the recipient's X25519
+public key** (X25519 → HKDF → AES-GCM); the recipient's private key never leaves their
+Keychain. Only ciphertext + an opaque wrapped key + a routing row reach the cloud, so
+the server is zero-knowledge. The recipient accepts from their in-app inbox. See
+[`backend/capsule-service/PROTOCOL.md`](backend/capsule-service/PROTOCOL.md) and
+[`backend/capsule-service/README.md`](backend/capsule-service/README.md).
+
+## Security & privacy
+
+- ✅ API keys/secrets never hardcoded; `.env`, `Secrets.plist`, `Config.plist`, `GoogleService-Info.plist` are kept out of source control
+- ✅ Phone-verified identity + unique @username (Sign in with Apple optional); no passwords stored
+- ✅ Backend calls require Firebase ID token **and** App Check (App Attest)
+- ✅ Shared capsules are end-to-end encrypted to the recipient (X25519 key wrap); the device private key stays in the Keychain; server can't read photos; blobs auto-expire
+- ✅ Photos and metadata stay on device unless explicitly shared
+- ✅ No location collected; first-party analytics only (no ATT prompt)
+- ✅ UGC safety: report content, block user, EULA, in-app account deletion (Guidelines 1.2 & 5.1.1(v))
+
+See [CONFIGURATION.md](CONFIGURATION.md) and [`docs/AppStore/`](docs/AppStore/) for the
+App Store submission checklist, privacy nutrition labels, and review notes.
 
 ## Development
 
@@ -144,7 +186,7 @@ snap capsule/
 Cmd + U in Xcode
 
 # Or via command line
-xcodebuild test -workspace "snap capsule.xcworkspace" -scheme "snap capsule" -destination 'platform=iOS Simulator,name=iPhone 15'
+xcodebuild test -workspace "Lumistora.xcworkspace" -scheme "Lumistora" -destination 'platform=iOS Simulator,name=iPhone 15'
 ```
 
 ### Code Style
