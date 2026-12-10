@@ -76,7 +76,7 @@ final class CapsuleKeyStore {
     // MARK: - Keychain plumbing
 
     private func readPrivateKey() throws -> Curve25519.KeyAgreement.PrivateKey? {
-        var query: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,

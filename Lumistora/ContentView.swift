@@ -6,7 +6,7 @@
 //
 
 import SwiftUI
- 
+
 struct ContentView: View {
     @EnvironmentObject var networkMonitor: NetworkMonitor
     @EnvironmentObject private var authManager: AuthManager
@@ -24,7 +24,7 @@ struct ContentView: View {
     @State private var toastDismissTask: Task<Void, Never>?
     @State private var isCheckingInbox = false
     @State private var networkAlertMessage: String = "Lumistora needs an internet connection to analyze photos. Please check your connection and try again."
-    
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -38,7 +38,7 @@ struct ContentView: View {
                     endPoint: .bottom
                 )
                 .ignoresSafeArea()
-                
+
                 VStack(spacing: 0) {
                     // Content area
                     ZStack {
@@ -49,7 +49,7 @@ struct ContentView: View {
                                 SearchBar(text: $searchText, onSearch: performSearch)
                                     .padding(.horizontal)
                                     .padding(.top)
-                                
+
                                 ScrollView {
                                     if searchResults.isEmpty {
                                         EmptyStateView()
@@ -70,7 +70,7 @@ struct ContentView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    
+
                     // Footer Menu with higher contrast
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
@@ -81,15 +81,15 @@ struct ContentView: View {
                             FooterMenuItem(icon: "photo.badge.plus", title: "Import", isSelected: false) {
                                 isShowingGalleryImport = true
                             }
-                            
+
                             FooterMenuItem(icon: "waveform.circle.fill", title: "Voice", isSelected: false) {
                                 isShowingVoiceSearch = true
                             }
-                            
+
                             FooterMenuItem(icon: "photo.stack.fill", title: "Story Lights", isSelected: selectedTab == 1) {
                                 selectedTab = 1
                             }
-                            
+
                             FooterMenuItem(icon: "info.circle.fill", title: "About", isSelected: selectedTab == 2) {
                                 selectedTab = 2
                             }
@@ -110,7 +110,7 @@ struct ContentView: View {
                                             endPoint: .bottom
                                         )
                                     )
-                                
+
                                 // Subtle blue highlight
                                 LinearGradient(
                                     gradient: Gradient(colors: [
@@ -222,7 +222,7 @@ struct ContentView: View {
         }
         .onDisappear { toastDismissTask?.cancel() }
     }
-    
+
     private var navigationTitle: String {
         switch selectedTab {
         case 0: return "Lumistora"
@@ -231,7 +231,7 @@ struct ContentView: View {
         default: return ""
         }
     }
-    
+
     private func performSearch() {
         searchResults = MetadataManager.shared.searchImages(query: searchText)
     }
@@ -402,20 +402,20 @@ struct SearchBar: View {
     @Binding var text: String
     let onSearch: () -> Void
     @FocusState private var isFocused: Bool
-    
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(Color.gray)
                 .font(.system(size: 18))
-            
+
             TextField("AI Search..", text: $text)
                 .focused($isFocused)
                 .autocapitalization(.none)
                 .foregroundColor(.black)
                 .tint(.black)
                 .onSubmit(onSearch)
-            
+
             if !text.isEmpty {
                 Button(action: {
                     text = ""
@@ -457,7 +457,7 @@ struct SearchBar: View {
 
 struct SearchResultsList: View {
     let results: [ImageSearchResult]
-    
+
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 16) {
             ForEach(results, id: \.imageId) { result in
@@ -475,7 +475,7 @@ struct SearchResultsList: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 16)
                             .fill(.thinMaterial)
-                        
+
                         RoundedRectangle(cornerRadius: 16)
                             .fill(
                                 LinearGradient(
@@ -528,7 +528,7 @@ struct EmptyStateView: View {
                     )
                     .frame(width: 120, height: 120)
                     .blur(radius: 20)
-                
+
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.system(size: 64))
                     .foregroundStyle(
@@ -539,7 +539,7 @@ struct EmptyStateView: View {
                         )
                     )
             }
-            
+
             VStack(spacing: 8) {
                 Text("No Photos Yet")
                     .font(.title2)
@@ -558,7 +558,7 @@ struct FooterMenuItem: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
@@ -578,7 +578,7 @@ struct FooterMenuItem: View {
                             .frame(width: 50, height: 50)
                             .blur(radius: 8)
                     }
-                    
+
                     Image(systemName: icon)
                         .font(.system(size: isSelected ? 26 : 24, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(
@@ -598,7 +598,7 @@ struct FooterMenuItem: View {
                             )
                         )
                 }
-                
+
                 Text(title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                     .foregroundColor(isSelected ? Color.white : Color.white.opacity(0.8))
@@ -624,7 +624,7 @@ struct SettingsView: View {
             // Keep About screen background clean and white
             Color.white
                 .ignoresSafeArea()
-            
+
             ScrollView {
                 VStack(spacing: 24) {
                     // Lumistora Logo Section
@@ -668,7 +668,7 @@ struct SettingsView: View {
                             .foregroundColor(.gray)
                             .fontWeight(.bold)
                             .padding(.horizontal)
-                        
+
                         VStack(spacing: 0) {
                             Button(action: { showingContactSheet = true }) {
                                 HStack {
@@ -689,11 +689,11 @@ struct SettingsView: View {
                                 }
                                 .padding()
                             }
-                            
+
                             Divider()
                                 .padding(.horizontal)
                                 .background(Color.white.opacity(0.15))
-                            
+
                             Button(action: { showingAboutSheet = true }) {
                                 HStack {
                                     Image(systemName: "info.circle.fill")
@@ -734,7 +734,7 @@ struct SettingsView: View {
                         )
                         .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6)
                     }
-                    
+
                     // Version info
                     Text("Version 1.0.0")
                         .font(.footnote)
@@ -787,7 +787,7 @@ struct ContactView: View {
     @State private var wasSent = false
     @State private var feedbackRequestID = UUID()
     @State private var errorMessage: String?
-    
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -936,7 +936,7 @@ private extension String {
 struct AboutUsView: View {
     @Environment(\.dismiss) var dismiss
     @State private var showEmailCopiedAlert = false
-    
+
     var body: some View {
         NavigationView {
             ScrollView {
@@ -947,33 +947,33 @@ struct AboutUsView: View {
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 100, height: 100)
                         .padding(.top, 20)
-                    
+
                     // App Version
                     VStack(spacing: 4) {
                         Text("Version 1.0.0")
                             .font(.subheadline)
                             .foregroundColor(.gray)
                     }
-                    
+
                     // Description
                     VStack(spacing: 16) {
                         descriptionSection(
                             title: "Our Mission",
                             content: "Lumistora is dedicated to revolutionizing the way people capture, organize, and explore their photo memories. We believe every photo tells a story worth preserving, and our goal is to make discovering those moments effortless."
                         )
-                        
+
                         descriptionSection(
                             title: "What We Do",
                             content: "Lumistora combines intuitive design with powerful AI technology to help you organize and explore your photo collection. By analyzing images, the app can automatically identify objects, scenes, and content within your photos, making it easier to search, categorize, and rediscover your memories."
                         )
-                        
+
                         descriptionSection(
                             title: "Privacy First",
                             content: "Your privacy is our top priority. Lumistora processes images only to analyze their visual content and generate labels that help organize your photo collection.\n\nWhen you choose to analyze a photo, the image may be securely sent to trusted AI services for processing. These images are used only for analysis and are not stored by Lumistora. We are committed to protecting your data and ensuring your memories remain private and secure."
                         )
                     }
                     .padding(.horizontal)
-                    
+
                     // Social Links
                     VStack(spacing: 8) {
                         Text("Connect With Us")
@@ -981,7 +981,7 @@ struct AboutUsView: View {
                             .foregroundColor(.gray)
                             .fontWeight(.bold)
                             .padding(.top)
-                        
+
                         HStack(spacing: 20) {
                             // Website
                             Button {
@@ -992,7 +992,7 @@ struct AboutUsView: View {
                                 Image(systemName: "link.circle.fill")
                                     .foregroundColor(.blue)
                             }
-                            
+
                             // Copy support email
                             Button {
                                 UIPasteboard.general.string = "dev@lumistora.com"
@@ -1004,7 +1004,7 @@ struct AboutUsView: View {
                         }
                         .font(.system(size: 30))
                     }
-                    
+
                     // Copyright
                     Text("© 2026 Lumistora. All rights reserved.")
                         .font(.caption)
@@ -1025,7 +1025,7 @@ struct AboutUsView: View {
             }
         }
     }
-    
+
     private func descriptionSection(title: String, content: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)

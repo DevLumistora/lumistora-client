@@ -219,9 +219,9 @@ class CameraViewModel: NSObject, ObservableObject {
             if wantsSessionRunning && !session.isRunning {
                 session.startRunning()
             }
-            print("✅ Camera setup successful")
+            AppLog.debug("Camera setup successful", .camera)
         } catch {
-            print("❌ Camera setup error: \(error.localizedDescription)")
+            AppLog.error("Camera setup error: \(error.localizedDescription)", .camera)
             isConfigured = false
             DispatchQueue.main.async {
                 self.isSessionReady = false
@@ -370,7 +370,7 @@ class CameraViewModel: NSObject, ObservableObject {
         guard !isTaken else { return }
         cameraPosition = cameraPosition == .back ? .front : .back
         let cameraName = cameraPosition == .back ? "BACK" : "FRONT"
-        print("📸 Switching to \(cameraName) camera...")
+        AppLog.debug("Switching to \(cameraName) camera...", .camera)
 
         sessionQueue.async { [weak self] in
             guard let self, !isConfiguring else { return }

@@ -92,7 +92,10 @@ struct PickRecipientView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.title3)
                         .onSubmit(lookup)
-                        .onChange(of: handle) { _ in recipient = nil; errorMessage = nil }
+                        .onChange(of: handle) {
+                            recipient = nil
+                            errorMessage = nil
+                        }
                 }
                 .padding(.vertical, 10).padding(.horizontal, 14)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))

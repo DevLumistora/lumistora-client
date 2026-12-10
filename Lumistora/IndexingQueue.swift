@@ -70,7 +70,7 @@ final class IndexingQueue: ObservableObject {
         indexingProgress = 0.1
 
         guard let image = ImageStorageManager.shared.loadImage(from: item.filePath) else {
-            print("❌ Failed to load image for indexing: \(item.imageID.uuidString)")
+            AppLog.error("Failed to load image for indexing: \(item.imageID.uuidString)", .indexing)
             finish(item, generation: itemGeneration)
             return
         }
@@ -145,12 +145,12 @@ final class IndexingQueue: ObservableObject {
         do {
             try context.save()
             indexingProgress = 1
-            print("✅ Image indexed successfully: \(item.imageID.uuidString)")
+            AppLog.debug("Image indexed successfully: \(item.imageID.uuidString)", .indexing)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.finish(item, generation: itemGeneration)
             }
         } catch {
-            print("❌ Failed to save indexed metadata: \(error)")
+            AppLog.error("Failed to save indexed metadata: \(error)", .indexing)
             context.rollback()
             finish(item, generation: itemGeneration)
         }

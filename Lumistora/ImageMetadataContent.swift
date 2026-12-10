@@ -3,12 +3,10 @@ import SwiftUI
 struct ImageMetadataContent: View {
     let image: UIImage
     let metadata: [String: Any]
-    
+
     var formattedMetadata: [(String, String)] {
         var result: [(String, String)] = []
-        
-        print("Processing metadata in ImageMetadataContent: \(metadata)")
-        
+
         // Do not parse or display GPS location data to avoid collecting coordinates
         // Extract basic EXIF info
         if let exif = metadata["{Exif}"] as? [String: Any] {
@@ -28,7 +26,7 @@ struct ImageMetadataContent: View {
                 result.append(("Focal Length", "\(focalLength)mm"))
             }
         }
-        
+
         // Extract TIFF info
         if let tiff = metadata["{TIFF}"] as? [String: Any] {
             if let make = tiff["Make"] as? String {
@@ -41,40 +39,40 @@ struct ImageMetadataContent: View {
                 result.append(("Software", software))
             }
         }
-        
+
         // Add image dimensions
         if let width = metadata["PixelWidth"] as? Int,
            let height = metadata["PixelHeight"] as? Int {
             result.append(("Dimensions", "\(width) × \(height)"))
         }
-        
+
         // Add file size
         if let imageData = image.jpegData(compressionQuality: 1.0) {
             let size = Double(imageData.count) / 1024.0 / 1024.0 // Convert to MB
             result.append(("File Size", String(format: "%.2f MB", size)))
         }
-        
+
         return result
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Image Information")
                 .font(.title2)
                 .fontWeight(.bold)
                 .padding(.bottom, 8)
-            
+
             ForEach(formattedMetadata, id: \.0) { key, value in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(key)
                         .font(.headline)
                         .foregroundColor(.primary)
-                    
+
                     Text(value)
                         .font(.body)
                         .foregroundColor(.secondary)
                 }
-                
+
                 if key != formattedMetadata.last?.0 {
                     Divider()
                         .padding(.vertical, 8)
@@ -82,4 +80,4 @@ struct ImageMetadataContent: View {
             }
         }
     }
-} 
+}

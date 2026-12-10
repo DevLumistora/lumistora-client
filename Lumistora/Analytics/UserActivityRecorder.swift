@@ -50,7 +50,7 @@ actor UserActivityRecorder {
                 return nil
             }
         } catch {
-            print("⚠️ recordLogin failed: \(error.localizedDescription)")
+            AppLog.warning("recordLogin failed: \(error.localizedDescription)", .analytics)
         }
     }
 
@@ -64,7 +64,7 @@ actor UserActivityRecorder {
                 "lastAction": kind,
             ], merge: true)
         } catch {
-            print("⚠️ recordActivity failed: \(error.localizedDescription)")
+            AppLog.warning("recordActivity failed: \(error.localizedDescription)", .analytics)
         }
     }
 }

@@ -28,24 +28,24 @@ struct ImageMetadata {
 
 class ImageAnalyzer {
     static let shared = ImageAnalyzer()
-    
+
     /// Apple on-device image classification: minimum confidence to accept a tag.
     private static let classificationConfidenceThreshold: Float = 0.72
     /// OCR: minimum confidence per line (when available).
     private static let textRecognitionConfidenceThreshold: Float = 0.78
-    
+
     /// Color must cover at least this fraction of pixels to be listed (achromatic).
     private static let minAchromaticCoverage = 0.055
     /// Chromatic colors need stronger evidence (avoids noise on dark / flat images).
     private static let minChromaticCoverage = 0.088
     /// At most this many distinct colors per image in metadata.
     private static let maxColorTags = 3
-    
+
     private init() {}
-    
+
     func analyzeImage(_ image: UIImage, completion: @escaping (ImageMetadata) -> Void) {
         let image = image.normalizedForImageProcessing()
-        
+
         func makeFallbackMetadata() -> ImageMetadata {
             let emptyProductInfo = ProductAnalyzer.shared.extractProductInfo(
                 from: [],
@@ -53,7 +53,7 @@ class ImageAnalyzer {
                 brands: [],
                 faces: []
             )
-            
+
             return ImageMetadata(
                 imageId: UUID(),
                 timestamp: Date(),
@@ -67,28 +67,28 @@ class ImageAnalyzer {
                 productInfo: emptyProductInfo
             )
         }
-        
+
         guard image.cgImage != nil else {
             completion(makeFallbackMetadata())
             return
         }
-        
+
         let optimizedImage = resizeImageForAnalysis(image)
         guard let optimizedCGImage = optimizedImage.cgImage else {
             completion(makeFallbackMetadata())
             return
         }
-        
+
         var labelsByKey: [String: DetectedTag] = [:]
         var objectsByKey: [String: DetectedTag] = [:]
         var scenesByKey: [String: DetectedTag] = [:]
         var facesByKey: [String: DetectedTag] = [:]
         var brands: [BrandDetectionResult] = []
-        
+
         func normalizedKey(_ text: String) -> String {
             text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        
+
         func upsert(_ tag: DetectedTag, into store: inout [String: DetectedTag]) {
             let trimmed = tag.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
@@ -102,23 +102,23 @@ class ImageAnalyzer {
                 store[normalized] = sanitized
             }
         }
-        
+
         let group = DispatchGroup()
-        
+
         group.enter()
         let classificationRequest = VNClassifyImageRequest { request, error in
             defer { group.leave() }
             guard let results = request.results as? [VNClassificationObservation] else { return }
-            
+
             let aboveThreshold = results
                 .filter { $0.confidence >= Self.classificationConfidenceThreshold }
                 .sorted { $0.confidence > $1.confidence }
-            
+
             var objectCount = 0
             var sceneCount = 0
             let maxObjects = 5
             let maxScenes = 4
-            
+
             for result in aboveThreshold {
                 if result.identifier.contains("scene") {
                     guard sceneCount < maxScenes else { continue }
@@ -137,7 +137,7 @@ class ImageAnalyzer {
                 }
             }
         }
-        
+
         group.enter()
         let faceRequest = VNDetectFaceRectanglesRequest { request, error in
             defer { group.leave() }
@@ -148,12 +148,12 @@ class ImageAnalyzer {
                 into: &facesByKey
             )
         }
-        
+
         group.enter()
         let textRequest = VNRecognizeTextRequest { request, error in
             defer { group.leave() }
             guard let results = request.results as? [VNRecognizedTextObservation] else { return }
-            
+
             for result in results {
                 if let candidate = result.topCandidates(1).first {
                     if candidate.confidence >= Self.textRecognitionConfidenceThreshold {
@@ -165,7 +165,7 @@ class ImageAnalyzer {
                 }
             }
         }
-        
+
         group.enter()
         GoogleVisionService.shared.detectLabelsAndLogos(in: optimizedImage) { result in
             defer { group.leave() }
@@ -179,12 +179,12 @@ class ImageAnalyzer {
                 brands = []
             }
         }
-        
+
         let dominantColors = analyzeDominantColors(in: image)
-        
+
         let handler = VNImageRequestHandler(cgImage: optimizedCGImage, options: [:])
         try? handler.perform([classificationRequest, faceRequest, textRequest])
-        
+
         group.notify(queue: .main) {
             let labels = labelsByKey.values.sorted { $0.confidence > $1.confidence }
             let objects = objectsByKey.values.sorted { $0.confidence > $1.confidence }
@@ -200,7 +200,7 @@ class ImageAnalyzer {
                     .union(colorNames)
                     .union(Set(brandNames))
             ).joined(separator: " ")
-            
+
             let allLabelsArray = labels.map(\.name)
             let productInfo = ProductAnalyzer.shared.extractProductInfo(
                 from: allLabelsArray,
@@ -208,7 +208,7 @@ class ImageAnalyzer {
                 brands: brands,
                 faces: faces.map(\.name)
             )
-            
+
             let metadata = ImageMetadata(
                 imageId: UUID(),
                 timestamp: Date(),
@@ -221,21 +221,21 @@ class ImageAnalyzer {
                 searchableText: searchableText,
                 productInfo: productInfo
             )
-            
+
             completion(metadata)
         }
     }
-    
+
     // MARK: - Dominant colors (coverage = confidence)
-    
+
     private func analyzeDominantColors(in image: UIImage) -> [ColorDetection] {
         guard let cgImage = image.cgImage else { return [] }
-        
+
         let width = cgImage.width
         let height = cgImage.height
         let totalPixels = width * height
         guard totalPixels > 0 else { return [] }
-        
+
         guard let context = CGContext(
             data: nil,
             width: width,
@@ -245,29 +245,29 @@ class ImageAnalyzer {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return [] }
-        
+
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-        
+
         guard let pixelData = context.data else { return [] }
-        
+
         var colorCounts: [String: Int] = [:]
         var chromaticFlags: [String: Bool] = [:]
-        
+
         let pointer = pixelData.bindMemory(to: UInt8.self, capacity: width * height * 4)
-        
+
         for i in stride(from: 0, to: totalPixels * 4, by: 4) {
             let r = Double(pointer[i]) / 255.0
             let g = Double(pointer[i + 1]) / 255.0
             let b = Double(pointer[i + 2]) / 255.0
-            
+
             let (name, isChromatic) = classifyPixelColor(r: r, g: g, b: b)
             colorCounts[name, default: 0] += 1
             chromaticFlags[name] = isChromatic
         }
-        
+
         let total = Double(totalPixels)
         var candidates: [(name: String, confidence: Double, isChromatic: Bool)] = []
-        
+
         for (name, count) in colorCounts {
             let coverage = Double(count) / total
             let isChromatic = chromaticFlags[name] ?? false
@@ -275,38 +275,38 @@ class ImageAnalyzer {
             guard coverage >= minRequired else { continue }
             candidates.append((name, coverage, isChromatic))
         }
-        
+
         candidates.sort { $0.confidence > $1.confidence }
-        
+
         return candidates.prefix(Self.maxColorTags).map {
             ColorDetection(name: $0.name, confidence: $0.confidence)
         }
     }
-    
+
     /// Per-pixel label using luminance and saturation so dark / noisy frames map to black/gray, not random hues.
     private func classifyPixelColor(r: Double, g: Double, b: Double) -> (name: String, isChromatic: Bool) {
         let maxv = max(r, g, b)
         let minv = min(r, g, b)
         let delta = maxv - minv
         let saturation = maxv > 1e-4 ? delta / maxv : 0
-        
+
         if maxv < 0.085 {
             return ("black", false)
         }
-        
+
         if saturation < 0.10 {
             if maxv > 0.93 {
                 return ("white", false)
             }
             return ("gray", false)
         }
-        
+
         let hue = rgbToHueDegrees(r: r, g: g, b: b)
-        
+
         if maxv < 0.22 && hue >= 15 && hue < 50 {
             return ("brown", true)
         }
-        
+
         switch hue {
         case 0..<18, 345...360:
             return ("red", true)
@@ -326,7 +326,7 @@ class ImageAnalyzer {
             return ("red", true)
         }
     }
-    
+
     /// HSV hue in 0...360 (simplified, for bucket naming only).
     private func rgbToHueDegrees(r: Double, g: Double, b: Double) -> Double {
         let maxc = max(r, g, b)
@@ -343,31 +343,31 @@ class ImageAnalyzer {
         }
         return h < 0 ? h + 360 : h
     }
-    
+
     // MARK: - Image Optimization for API Efficiency
-    
+
     private func resizeImageForAnalysis(_ image: UIImage) -> UIImage {
         let maxDimension: CGFloat = 1200
         let originalSize = image.size
-        
+
         let aspectRatio = originalSize.width / originalSize.height
         var newSize: CGSize
-        
+
         if originalSize.width > originalSize.height {
             newSize = CGSize(width: maxDimension, height: maxDimension / aspectRatio)
         } else {
             newSize = CGSize(width: maxDimension * aspectRatio, height: maxDimension)
         }
-        
+
         if originalSize.width <= maxDimension && originalSize.height <= maxDimension {
             return image
         }
-        
+
         UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
         image.draw(in: CGRect(origin: .zero, size: newSize))
         let resizedImage = UIGraphicsGetImageFromCurrentImageContext()
         UIGraphicsEndImageContext()
-        
+
         return resizedImage ?? image
     }
 }

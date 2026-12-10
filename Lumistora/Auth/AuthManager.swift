@@ -92,10 +92,10 @@ final class AuthManager: ObservableObject {
             _ = try await Auth.auth().signInAnonymously()
         } catch let error as NSError {
             // Non-fatal: app still works locally; sharing will prompt sign-in.
-            print("⚠️ Anonymous sign-in failed: \(error.localizedDescription)")
-            if error.code == AuthErrorCode.operationNotAllowed.rawValue {
-                print("   → Enable it: Firebase console → Authentication → Sign-in method → Anonymous → Enable.")
-            }
+            let hint = error.code == AuthErrorCode.operationNotAllowed.rawValue
+                ? " (enable Anonymous in Firebase console → Authentication → Sign-in method)"
+                : ""
+            AppLog.warning("Anonymous sign-in failed: \(error.localizedDescription)\(hint)", .auth)
         }
     }
 
@@ -159,10 +159,8 @@ final class AuthManager: ObservableObject {
         let verificationID: String = try await withCheckedThrowingContinuation { cont in
             PhoneAuthProvider.provider().verifyPhoneNumber(e164PhoneNumber, uiDelegate: nil) { id, error in
                 if let error {
-                    #if DEBUG
                     let nsError = error as NSError
-                    print("❌ Phone verification failed [\(nsError.domain):\(nsError.code)]: \(nsError.localizedDescription)")
-                    #endif
+                    AppLog.error("Phone verification failed [\(nsError.domain):\(nsError.code)]: \(nsError.localizedDescription)", .auth)
                     cont.resume(throwing: error)
                     return
                 }

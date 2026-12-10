@@ -151,7 +151,6 @@ struct CapsuleRepositoryView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-
             if isDeletingStoryLight {
                 StoryLightLoadingOverlay(
                     title: "Removing Story Light",
@@ -159,7 +158,6 @@ struct CapsuleRepositoryView: View {
                 )
                 .transition(.opacity)
             }
-
 
             if isDownloadingStoryLight {
                 StoryLightLoadingOverlay(
@@ -598,7 +596,7 @@ struct CapsuleRepositoryView: View {
             let results = try context.fetch(fetchRequest)
             searchResults = results
         } catch {
-            print("Search error: \(error)")
+            AppLog.debug("Search error: \(error)", .search)
             searchResults = []
         }
     }
@@ -2376,7 +2374,7 @@ struct ImageDetailView: View {
         do {
             try handler.perform([request])
             var candidates: [CGRect] = []
-            let observations = (request.results ?? []).compactMap { $0 as? VNRecognizedTextObservation }
+            let observations = request.results ?? []
             for obs in observations {
                 guard let top = obs.topCandidates(1).first else { continue }
                 let line = top.string

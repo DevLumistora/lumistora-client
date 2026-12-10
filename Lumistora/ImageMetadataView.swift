@@ -4,28 +4,28 @@ struct ImageMetadataView: View {
     let image: UIImage
     let metadata: [String: Any]
     @Environment(\.presentationMode) var presentationMode
-    
+
     var formattedMetadata: [(String, String)] {
         var result: [(String, String)] = []
-        
+
         // Extract GPS info
         if let gpsInfo = metadata["{GPS}"] as? [String: Any] {
             if let latitudeRef = gpsInfo["LatitudeRef"] as? String,
                let latitude = gpsInfo["Latitude"] as? Double,
                let longitudeRef = gpsInfo["LongitudeRef"] as? String,
                let longitude = gpsInfo["Longitude"] as? Double {
-                
+
                 let lat = latitudeRef == "N" ? latitude : -latitude
                 let lon = longitudeRef == "E" ? longitude : -longitude
                 result.append(("Location", String(format: "%.6f, %.6f", lat, lon)))
             }
-            
+
             if let timestamp = gpsInfo["TimeStamp"] as? String,
                let datestamp = gpsInfo["DateStamp"] as? String {
                 result.append(("GPS Time", "\(datestamp) \(timestamp)"))
             }
         }
-        
+
         // Extract basic EXIF info
         if let exif = metadata["{Exif}"] as? [String: Any] {
             if let dateTime = exif["DateTimeOriginal"] as? String {
@@ -44,7 +44,7 @@ struct ImageMetadataView: View {
                 result.append(("Focal Length", "\(focalLength)mm"))
             }
         }
-        
+
         // Extract TIFF info
         if let tiff = metadata["{TIFF}"] as? [String: Any] {
             if let make = tiff["Make"] as? String {
@@ -57,22 +57,22 @@ struct ImageMetadataView: View {
                 result.append(("Software", software))
             }
         }
-        
+
         // Add image dimensions
         if let width = metadata["PixelWidth"] as? Int,
            let height = metadata["PixelHeight"] as? Int {
             result.append(("Dimensions", "\(width) × \(height)"))
         }
-        
+
         // Add file size
         if let imageData = image.jpegData(compressionQuality: 1.0) {
             let size = Double(imageData.count) / 1024.0 / 1024.0 // Convert to MB
             result.append(("File Size", String(format: "%.2f MB", size)))
         }
-        
+
         return result
     }
-    
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -81,19 +81,19 @@ struct ImageMetadataView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     .padding(.bottom)
-                
+
                 ForEach(formattedMetadata, id: \.0) { key, value in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(key)
                             .font(.headline)
                             .foregroundColor(.primary)
-                        
+
                         Text(value)
                             .font(.body)
                             .foregroundColor(.secondary)
                     }
                     .padding(.horizontal)
-                    
+
                     Divider()
                 }
             }
@@ -137,4 +137,4 @@ struct ImageMetadataView_Previews: PreviewProvider {
         )
     }
 }
-#endif 
+#endif

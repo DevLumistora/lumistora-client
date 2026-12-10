@@ -40,7 +40,7 @@ enum LocalDataWiper {
                 try context.save()
             } catch {
                 context.rollback()
-                print("❌ Failed to completely clear local Core Data: \(error)")
+                AppLog.error("Failed to completely clear local Core Data: \(error)", .compliance)
             }
             context.reset()
         }

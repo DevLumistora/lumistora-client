@@ -12,7 +12,7 @@ class UserManager: ObservableObject {
         container.loadPersistentStores { description, error in
             if let error = error {
                 // Avoid crashing the app; log the error instead.
-                print("❌ Failed to load Core Data stack in UserManager: \(error)")
+                AppLog.error("Failed to load Core Data stack in UserManager: \(error)", .storage)
             }
         }
         persistentContainer = container
@@ -137,7 +137,7 @@ class UserManager: ObservableObject {
             try context.save()
         } catch {
             context.rollback()
-            print("❌ Failed to repair Story Light repository: \(error)")
+            AppLog.error("Failed to repair Story Light repository: \(error)", .storage)
         }
     }
 
@@ -254,7 +254,7 @@ class UserManager: ObservableObject {
             try context.save()
         } catch {
             context.rollback()
-            print("❌ Failed to merge temporary Story Lights into verified account: \(error)")
+            AppLog.error("Failed to merge temporary Story Lights into verified account: \(error)", .storage)
         }
     }
 

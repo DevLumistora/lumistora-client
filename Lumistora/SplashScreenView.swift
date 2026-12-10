@@ -4,13 +4,13 @@ struct SplashScreenView: View {
     @EnvironmentObject private var authManager: AuthManager
     @State private var isActive = false
     @State private var opacity = 0.0
-    
+
     var body: some View {
         ZStack {
             // White background
             Color.white
                 .ignoresSafeArea()
-            
+
             // Logo centered with text below
             VStack(spacing: 32) {
                 Image("LumistoraLogo")
@@ -18,7 +18,7 @@ struct SplashScreenView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: 280, maxHeight: 280)
                     .opacity(opacity)
-                
+
                 VStack(spacing: 12) {
                     // Big text - AI-Powered Photo Management with gradient
                     Text("AI-Powered Photo Management")
@@ -37,7 +37,7 @@ struct SplashScreenView: View {
                         )
                         .multilineTextAlignment(.center)
                         .opacity(opacity)
-                    
+
                     // Small text - Description with dark gray
                     Text("Transform how you organize, share and experience your digital memories")
                         .font(.system(size: 16, weight: .regular, design: .default))
@@ -56,18 +56,18 @@ struct SplashScreenView: View {
             // Reset state to ensure splash always shows
             isActive = false
             opacity = 0.0
-            
+
             // Fade in animation
             withAnimation(.easeIn(duration: 0.8)) {
                 opacity = 1.0
             }
-            
+
             // Wait briefly then transition to the main app
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 withAnimation(.easeOut(duration: 0.5)) {
                     opacity = 0.0
                 }
-                
+
                 // Small delay before transitioning
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     isActive = true

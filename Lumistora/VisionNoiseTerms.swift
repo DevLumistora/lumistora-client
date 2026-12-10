@@ -2,9 +2,9 @@ import Foundation
 
 /// Shared filters for Google Vision / on-device outputs so UI and API stay aligned.
 enum VisionNoiseTerms {
-    
+
     // MARK: - Brand
-    
+
     /// Terms that are almost never real product brands when returned by Vision (colors, UI, photo jargon).
     static let brandBlocklist: Set<String> = [
         "white", "black", "red", "blue", "green", "yellow", "orange", "purple", "pink", "brown", "gray", "grey",
@@ -75,7 +75,7 @@ enum VisionNoiseTerms {
         "blur", "sharp", "focus", "defocus", "depth", "perspective", "angle", "angles",
         "composition", "frame", "framing", "crop", "cropped", "zoom", "macro", "microscope"
     ]
-    
+
     /// Returns true if the string is acceptable as a **brand** from Vision (after logo / text / label paths).
     static func isPlausibleBrandName(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,9 +131,9 @@ enum VisionNoiseTerms {
 
         return trimmed
     }
-    
+
     // MARK: - Person (UI heuristics)
-    
+
     /// Single capitalized words that Vision often returns; not person names.
     static let singleWordPersonBlocklist: Set<String> = brandBlocklist.union([
         "darkness", "silence", "happiness", "loneliness", "emptiness", "sunlight", "moonlight",
@@ -146,7 +146,7 @@ enum VisionNoiseTerms {
         "human", "people", "person", "crowd", "group", "family", "team", "audience",
         "male", "female", "lady", "gentleman", "sir", "madam", "mr", "mrs", "ms", "dr"
     ])
-    
+
     /// Drop generic Vision label strings so they are not stored as searchable labels (reduces Person/Text noise).
     static func shouldSuppressAsFreeformLabel(_ raw: String) -> Bool {
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

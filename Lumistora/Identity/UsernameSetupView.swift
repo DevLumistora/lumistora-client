@@ -42,7 +42,7 @@ struct UsernameSetupView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.title3)
-                    .onChange(of: handle) { _ in onEdited() }
+                    .onChange(of: handle) { onEdited() }
             }
             .padding(.vertical, 10).padding(.horizontal, 14)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))

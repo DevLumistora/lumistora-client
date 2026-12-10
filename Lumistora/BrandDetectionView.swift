@@ -5,35 +5,35 @@ struct BrandDetectionView: View {
     let productInfo: ProductInfo?
     let sourceImage: UIImage?
     @State private var showLens = false
-    
+
     init(brands: [BrandDetectionResult], productInfo: ProductInfo? = nil, sourceImage: UIImage? = nil) {
         self.brands = brands
         self.productInfo = productInfo
         self.sourceImage = sourceImage
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Image(systemName: "sparkles")
                     .foregroundColor(.blue)
                     .font(.title2)
-                
+
                 Text("Detected Brands")
                     .font(.title2)
                     .fontWeight(.bold)
             }
-            
+
             if brands.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "questionmark.circle")
                         .font(.system(size: 40))
                         .foregroundColor(.gray)
-                    
+
                     Text("No brands detected")
                         .font(.headline)
                         .foregroundColor(.secondary)
-                    
+
                     Text("This image doesn't contain any recognizable brand logos")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
@@ -48,7 +48,7 @@ struct BrandDetectionView: View {
                     }
                 }
             }
-            
+
             if sourceImage != nil {
                 Button { showLens = true } label: {
                     Label("Search with Google Lens", systemImage: "viewfinder")
@@ -62,7 +62,7 @@ struct BrandDetectionView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(.thinMaterial)
-                
+
                 RoundedRectangle(cornerRadius: 16)
                     .fill(
                         LinearGradient(
@@ -99,7 +99,7 @@ struct BrandDetectionView: View {
 
 struct BrandCard: View {
     let brand: BrandDetectionResult
-    
+
     var body: some View {
         HStack(spacing: 12) {
             // Brand icon
@@ -107,45 +107,45 @@ struct BrandCard: View {
                 Circle()
                     .fill(Color.blue.opacity(0.1))
                     .frame(width: 50, height: 50)
-                
+
                 Image(systemName: "tag.fill")
                     .foregroundColor(.blue)
                     .font(.title3)
             }
-            
+
             // Brand information
             VStack(alignment: .leading, spacing: 4) {
                 Text(brand.brandName)
                     .font(.headline)
                     .fontWeight(.semibold)
                     .foregroundColor(.primary)
-                
+
                 HStack {
                     Text("Confidence:")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    
+
                     Text("\(Int(brand.confidence * 100))%")
                         .font(.caption)
                         .fontWeight(.medium)
                         .foregroundColor(confidenceColor)
                 }
-                
+
                 if let boundingBox = brand.boundingBox {
                     Text("Position: \(Int(boundingBox.origin.x)), \(Int(boundingBox.origin.y))")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
             }
-            
+
             Spacer()
-            
+
             // Confidence indicator
             VStack {
                 Circle()
                     .fill(confidenceColor)
                     .frame(width: 12, height: 12)
-                
+
                 Text("\(Int(brand.confidence * 100))%")
                     .font(.caption2)
                     .fontWeight(.medium)
@@ -157,7 +157,7 @@ struct BrandCard: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(.ultraThinMaterial)
-                
+
                 RoundedRectangle(cornerRadius: 12)
                     .fill(
                         LinearGradient(
@@ -187,7 +187,7 @@ struct BrandCard: View {
         )
         .shadow(color: Color.black.opacity(0.06), radius: 8, y: 3)
     }
-    
+
     private var confidenceColor: Color {
         if brand.confidence >= 0.8 {
             return .green
