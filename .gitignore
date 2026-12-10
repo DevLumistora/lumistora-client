@@ -142,3 +142,7 @@ Temporary Items
 # Local images / assets not needed in repo
 images/
 appstore.png
+
+# Node (backend services)
+node_modules/
+npm-debug.log*

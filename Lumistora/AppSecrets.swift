@@ -1,16 +1,8 @@
 import Foundation
 
 /// Loads API keys from environment variables and local plist files.
-/// Mirrors the documented setup for `GOOGLE_VISION_API_KEY` and `GEMINI_API_KEY`.
+/// Vision requests go through the App Check protected Cloud Run proxy, so no Vision key is read here.
 enum AppSecrets {
-    /// Google Cloud Vision API key (used when not routing through the Cloud Run proxy).
-    static var googleVisionAPIKey: String? {
-        string(
-            plistKey: "GoogleVisionAPIKey",
-            environmentKeys: ["GOOGLE_VISION_API_KEY"]
-        )
-    }
-
     /// Gemini API key for voice image search intent parsing.
     static var geminiAPIKey: String? {
         string(
