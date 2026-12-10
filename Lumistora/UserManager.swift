@@ -22,44 +22,6 @@ class UserManager: ObservableObject {
         persistentContainer.viewContext
     }
 
-    func loginUser(email: String, completion: @escaping (Bool, String?) -> Void) {
-        let context = persistentContainer.viewContext
-
-        // Check if user exists
-        let fetchRequest: NSFetchRequest<UserEntity> = UserEntity.fetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "email == %@", email)
-
-        do {
-            let existingUsers = try context.fetch(fetchRequest)
-
-            if let existingUser = existingUsers.first {
-                // User exists, set as current user
-                currentUser = existingUser
-                createDefaultAlbumsIfNeeded(for: existingUser, context: context)
-                completion(true, nil)
-            } else {
-                // Create new user
-                let newUser = UserEntity(context: context)
-                newUser.id = UUID()
-                newUser.email = email
-                newUser.maxImagesPerAlbum = 10 // Default value
-
-                // Create default albums
-                createDefaultAlbums(for: newUser, context: context)
-
-                do {
-                    try context.save()
-                    currentUser = newUser
-                    completion(true, nil)
-                } catch {
-                    completion(false, "Failed to save user: \(error.localizedDescription)")
-                }
-            }
-        } catch {
-            completion(false, "Failed to fetch user: \(error.localizedDescription)")
-        }
-    }
-
     private func createDefaultAlbums(for user: UserEntity, context: NSManagedObjectContext) {
         // Create the two permanent, locally owned Story Lights.
         let album1 = AlbumEntity(context: context)
@@ -343,19 +305,4 @@ class UserManager: ObservableObject {
         try? persistentContainer.viewContext.save()
     }
 
-    func updateMaxImagesPerAlbum(_ maxImages: Int32) {
-        guard let user = currentUser else { return }
-        let context = persistentContainer.viewContext
-
-        user.maxImagesPerAlbum = maxImages
-
-        // Received Story Lights retain their own immutable image count/limit.
-        if let albums = user.albums as? Set<AlbumEntity> {
-            for album in albums where !album.isExternalStoryLight {
-                album.maxImages = maxImages
-            }
-        }
-
-        try? context.save()
-    }
 }

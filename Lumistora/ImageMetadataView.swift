@@ -5,22 +5,6 @@ struct ImageMetadataView: View {
     let metadata: [String: Any]
     @Environment(\.presentationMode) var presentationMode
     
-    func formatValue(_ value: Any) -> String {
-        if let dict = value as? [String: Any] {
-            var formattedString = ""
-            dict.forEach { key, value in
-                formattedString += "\(key): \(value)\n"
-            }
-            return formattedString
-        } else if let date = value as? Date {
-            let formatter = DateFormatter()
-            formatter.dateStyle = .long
-            formatter.timeStyle = .medium
-            return formatter.string(from: date)
-        }
-        return "\(value)"
-    }
-    
     var formattedMetadata: [(String, String)] {
         var result: [(String, String)] = []
         

@@ -29,29 +29,6 @@ struct ProductInfo: Codable {
         return components.joined(separator: " ")
     }
     
-    // Convert to dictionary for storage in metadata
-    func toDictionary() -> [String: Any] {
-        var dict: [String: Any] = [:]
-        if let gender = gender {
-            dict["gender"] = gender
-        }
-        if let brand = brand {
-            dict["brand"] = brand
-        }
-        if let product = product {
-            dict["product"] = product
-        }
-        return dict
-    }
-    
-    // Create from dictionary
-    static func fromDictionary(_ dict: [String: Any]) -> ProductInfo {
-        return ProductInfo(
-            gender: dict["gender"] as? String,
-            brand: dict["brand"] as? String,
-            product: dict["product"] as? String
-        )
-    }
 }
 
 // MARK: - Product Analyzer

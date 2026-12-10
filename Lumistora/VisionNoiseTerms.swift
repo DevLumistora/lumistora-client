@@ -147,16 +147,6 @@ enum VisionNoiseTerms {
         "male", "female", "lady", "gentleman", "sir", "madam", "mr", "mrs", "ms", "dr"
     ])
     
-    /// If true, do not treat `label` as a person name from Vision heuristics.
-    static func shouldRejectAsPersonName(_ label: String) -> Bool {
-        let lower = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !lower.isEmpty else { return true }
-        if singleWordPersonBlocklist.contains(lower) { return true }
-        let compact = lower.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
-        if singleWordPersonBlocklist.contains(compact) { return true }
-        return false
-    }
-    
     /// Drop generic Vision label strings so they are not stored as searchable labels (reduces Person/Text noise).
     static func shouldSuppressAsFreeformLabel(_ raw: String) -> Bool {
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

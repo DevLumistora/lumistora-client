@@ -122,14 +122,6 @@ class AlbumManager {
         }
     }
 
-    func getAlbum(byId id: UUID) -> AlbumEntity? {
-        let context = viewContext
-        let fetchRequest: NSFetchRequest<AlbumEntity> = AlbumEntity.fetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-
-        return try? context.fetch(fetchRequest).first
-    }
-
     func canAddImage(to album: AlbumEntity) -> Bool {
         if album.isExternalStoryLight && album.sourceAlbumId == nil { return false }
         guard let images = album.images as? Set<ImageEntity> else { return true }
@@ -158,25 +150,6 @@ class AlbumManager {
             return album2
         }
         return nil
-    }
-
-    /// Saves to the next available owned Story Light (camera or gallery import).
-    func addImageToAvailableCapsule(
-        image: UIImage,
-        importSource: ImageImportSource = .camera,
-        completion: @escaping (Bool, String?) -> Void
-    ) {
-        guard let user = UserManager.shared.getCurrentUser() else {
-            completion(false, "Please sign in to save photos.")
-            return
-        }
-
-        guard let album = resolveTargetAlbum(for: user) else {
-            completion(false, "Both Story Lights are full. Delete photos to make room for new imports.")
-            return
-        }
-
-        addImage(to: album, image: image, importSource: importSource, completion: completion)
     }
 
     func addImage(
@@ -335,14 +308,6 @@ class AlbumManager {
             return
         }
         deleteImages(Array(images), completion: completion)
-    }
-
-    /// Received Story Lights belong to the sender, including their local copy.
-    func deleteExternalStoryLight(
-        _ album: AlbumEntity,
-        completion: @escaping (Bool, String?) -> Void
-    ) {
-        completion(false, "Only the Story Light owner can delete a shared Story Light.")
     }
 
     /// Called only after the server confirms that the owner deleted the shared
