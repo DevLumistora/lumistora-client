@@ -20,12 +20,16 @@ enum CapsuleShareError: Error, LocalizedError {
     case notSignedIn
     case emptyCapsule
     case missingImageData
+    case indexingInProgress
+    case receivedCapsule
 
     var errorDescription: String? {
         switch self {
         case .notSignedIn: return "Verify your phone number to share or receive capsules."
         case .emptyCapsule: return "This capsule has no photos to share."
         case .missingImageData: return "Some photos could not be read from storage."
+        case .indexingInProgress: return "This Story Light is finishing photo indexing. Please try sharing again in a moment."
+        case .receivedCapsule: return "Received Story Lights can’t be shared again."
         }
     }
 }
@@ -49,15 +53,23 @@ final class CapsuleShareService {
     func shareCapsule(
         _ album: AlbumEntity,
         to recipient: UserLookupResponse,
+        allowsDownloads: Bool,
         ttlHours: Int = 336
     ) async throws -> CreateShareResponse {
         guard isDurable, let uid = Auth.auth().currentUser?.uid else {
             throw CapsuleShareError.notSignedIn
         }
+        guard !IndexingQueue.shared.isIndexing(album) else {
+            throw CapsuleShareError.indexingInProgress
+        }
+
+        // A newly invited recipient gets the complete current album, including
+        // photos contributed by other members before this share was created.
+        try await LiveStoryLightService.shared.sync(album)
 
         // Read Core Data + files on the main actor (viewContext is main-bound),
         // then encrypt/upload off the main thread.
-        let (manifest, imageData) = try await buildManifest(for: album)
+        let (manifest, imageData) = try await buildManifest(for: album, allowsDownloads: allowsDownloads)
         guard !imageData.isEmpty else { throw CapsuleShareError.emptyCapsule }
 
         let plaintext = try CapsuleBundle.encode(manifest: manifest, images: imageData)
@@ -86,7 +98,10 @@ final class CapsuleShareService {
                 wrappedKey: wrappedKey,
                 label: manifest.capsuleName,
                 itemCount: manifest.images.count,
-                ttlHours: ttlHours)
+                ttlHours: ttlHours,
+                allowsDownloads: allowsDownloads,
+                sourceAlbumId: manifest.sourceAlbumId!,
+                imageIds: manifest.images.map(\.id))
             let response: CreateShareResponse = try await BackendClient.shared.post(
                 "v1/shares", body: request)
 
@@ -108,6 +123,14 @@ final class CapsuleShareService {
         return response.items
     }
 
+    func storyLightStatus(_ id: String) async throws -> StoryLightStatusResponse {
+        try await BackendClient.shared.get("v1/story-lights/\(id)/status")
+    }
+
+    func deleteOwnedStoryLight(_ id: String) async throws {
+        let _: StoryLightStatusResponse = try await BackendClient.shared.delete("v1/story-lights/\(id)")
+    }
+
     /// Accepts an inbox item: downloads, verifies, unwraps and decrypts it.
     func accept(_ item: InboxItem) async throws -> DecodedCapsule {
         guard isDurable else { throw CapsuleShareError.notSignedIn }
@@ -127,10 +150,25 @@ final class CapsuleShareService {
 
         let plaintext = try CapsuleCrypto.open(blob, with: contentKey)
         let decoded = try CapsuleBundle.decode(plaintext)
+        var manifest = decoded.manifest
+        // Bind the encrypted folder identity to the authorized discussion. A
+        // supplied manifest must never redirect a recipient into another group.
+        if let discussionId = accept.discussionId {
+            guard manifest.sourceAlbumId?.lowercased() == discussionId.lowercased() else {
+                throw CapsuleCryptoError.integrityMismatch
+            }
+            manifest.sourceAlbumId = discussionId.lowercased()
+        } else {
+            manifest.sourceAlbumId = nil // Older services do not support comments.
+        }
+        // An API response must never grant permission absent from the encrypted
+        // manifest. An explicit denial from either source takes precedence.
+        manifest.allowsDownloads = manifest.canDownload && accept.allowsDownloads != false
+        let received = DecodedCapsule(manifest: manifest, imageData: decoded.imageData)
 
         AnalyticsService.shared.log(.capsuleReceived, ["item_count": decoded.manifest.images.count])
         await UserActivityRecorder.shared.recordActivity("capsule_received")
-        return decoded
+        return received
     }
 
     /// Declines an inbox item; the server deletes the ciphertext.
@@ -143,8 +181,14 @@ final class CapsuleShareService {
     // MARK: - Manifest building
 
     @MainActor
-    private func buildManifest(for album: AlbumEntity) throws -> (CapsuleManifest, [Data]) {
+    private func buildManifest(for album: AlbumEntity, allowsDownloads: Bool) throws -> (CapsuleManifest, [Data]) {
+        guard !album.isExternalStoryLight else { throw CapsuleShareError.receivedCapsule }
+        // Persist identity before uploading so every later share and comment
+        // maps back to the same local folder and photo.
+        if album.id == nil { album.id = UUID() }
         let images = AlbumManager.shared.getImages(for: album)
+        for image in images where image.id == nil { image.id = UUID() }
+        if let context = album.managedObjectContext, context.hasChanges { try context.save() }
         var manifestImages: [ManifestImage] = []
         var blobs: [Data] = []
 
@@ -172,7 +216,9 @@ final class CapsuleShareService {
             senderId: Auth.auth().currentUser?.uid,
             senderUsername: ProfileManager.shared.username,
             senderName: Auth.auth().currentUser?.displayName,
-            images: manifestImages
+            images: manifestImages,
+            allowsDownloads: allowsDownloads,
+            sourceAlbumId: album.id!.uuidString.lowercased()
         )
         return (manifest, blobs)
     }

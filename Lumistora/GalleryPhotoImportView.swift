@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import ImageIO
 
 /// Presents the system photo picker (limited access — only the photo you select is read).
 struct GalleryPhotoImportView: View {
@@ -180,53 +181,13 @@ struct GalleryPhotoImportView: View {
             matching: .images,
             photoLibrary: .shared()
         ) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.blue.opacity(0.18), Color.purple.opacity(0.14)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 52, height: 52)
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.blue, .purple],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Choose from Photos")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Opens the iPhone photo picker")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(.systemBackground))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
+            Label("Choose from Photos", systemImage: "photo.on.rectangle.angled")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .foregroundStyle(.blue)
+                .background(Color.blue.opacity(0.08), in: Capsule())
+                .fixedSize(horizontal: false, vertical: true)
         }
         .disabled(phase == .saving || phase == .loadingPreview)
         .accessibilityHint("Select one photo from your library")
@@ -297,8 +258,9 @@ struct GalleryPhotoImportView: View {
                 Text("Import & Index")
                     .fontWeight(.semibold)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .font(.subheadline)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(
@@ -398,11 +360,18 @@ struct GalleryPhotoImportView: View {
             throw ImportFailure.fileTooLarge
         }
 
-        guard let raw = UIImage(data: data) else {
+        // Decode a display-sized thumbnail directly from the selected asset.
+        // Modern HEIC originals can decode to hundreds of megabytes even when
+        // their compressed file is well below the import limit.
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1920
+              ] as CFDictionary) else {
             throw ImportFailure.decodeFailed
         }
-
-        return raw.normalizedForImageProcessing()
+        return UIImage(cgImage: thumbnail)
     }
 
     private func importSelectedPhoto() {
@@ -438,19 +407,19 @@ struct GalleryPhotoImportView: View {
             }
         }
 
-        if let targetAlbum {
-            AlbumManager.shared.addImage(
-                to: targetAlbum,
-                image: image,
-                importSource: .gallery,
-                completion: completion
-            )
-        } else {
-            AlbumManager.shared.addImageToAvailableCapsule(
-                image: image,
-                importSource: .gallery,
-                completion: completion
-            )
+        let destination = targetAlbum ?? UserManager.shared.getCurrentUser()
+            .flatMap { AlbumManager.shared.resolveTargetAlbum(for: $0) }
+        guard let destination else {
+            completion(false, ImportFailure.capsulesFull.localizedDescription)
+            return
+        }
+        Task { @MainActor in
+            do {
+                try await LiveStoryLightService.shared.save(image, to: destination, source: .gallery)
+                completion(true, nil)
+            } catch {
+                completion(false, error.localizedDescription)
+            }
         }
     }
 

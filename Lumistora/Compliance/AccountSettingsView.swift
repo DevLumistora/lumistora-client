@@ -82,7 +82,7 @@ struct AccountSettingsView: View {
         Section("Account") {
             if auth.hasDurableIdentity {
                 if let handle = profile.username, !handle.isEmpty {
-                    Label("@\(handle)", systemImage: "at.circle.fill")
+                    Label("@\(handle)", systemImage: "person.crop.circle.fill")
                         .textSelection(.enabled)
                 } else {
                     Button("Choose a username") { showSetup = true }

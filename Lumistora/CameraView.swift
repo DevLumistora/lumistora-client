@@ -13,6 +13,7 @@ class CameraViewModel: NSObject, ObservableObject {
 
     @Published var session = AVCaptureSession()
     @Published var isTaken = false
+    @Published private(set) var isCapturing = false
     @Published var alert = false
     @Published var output = AVCapturePhotoOutput()
     @Published var capturedImage: UIImage?
@@ -132,8 +133,6 @@ class CameraViewModel: NSObject, ObservableObject {
 
                 // Try to get the camera device with retry and discovery logic
                 var device: AVCaptureDevice?
-                let cameraName = requestedPosition == .back ? "BACK" : "FRONT"
-
                 // First attempt: simple default wide-angle camera
                 device = AVCaptureDevice.default(.builtInWideAngleCamera,
                                                 for: .video,
@@ -405,6 +404,8 @@ class CameraViewModel: NSObject, ObservableObject {
     }
 
     func takePicture() {
+        guard !isCapturing, !isTaken else { return }
+        isCapturing = true
         if isSimulator {
             // In simulator, use either a placeholder image from assets or generate one
             DispatchQueue.main.async {
@@ -435,12 +436,17 @@ class CameraViewModel: NSObject, ObservableObject {
                     self.capturedImage = testImage
                 }
                 withAnimation { self.isTaken = true }
+                self.isCapturing = false
             }
             return
         }
 
         sessionQueue.async { [weak self] in
-            guard let self, session.isRunning, isConfigured, !isConfiguring else { return }
+            guard let self else { return }
+            guard session.isRunning, isConfigured, !isConfiguring else {
+                DispatchQueue.main.async { self.isCapturing = false }
+                return
+            }
 
             let settings = AVCapturePhotoSettings()
             #if !targetEnvironment(simulator)
@@ -451,9 +457,6 @@ class CameraViewModel: NSObject, ObservableObject {
             #endif
 
             output.capturePhoto(with: settings, delegate: self)
-            DispatchQueue.main.async {
-                withAnimation { self.isTaken = true }
-            }
         }
     }
 
@@ -480,7 +483,7 @@ class CameraViewModel: NSObject, ObservableObject {
         startSession()
     }
 
-    func savePicture(completion: @escaping (Bool, String?) -> Void) {
+    func savePicture(to album: AlbumEntity, completion: @escaping (Bool, String?) -> Void) {
         guard let image = capturedImage else {
             completion(false, "The captured photo is no longer available. Please retake it.")
             return
@@ -490,13 +493,13 @@ class CameraViewModel: NSObject, ObservableObject {
             stopSession()
         }
 
-        AlbumManager.shared.addImageToAvailableCapsule(image: image, importSource: .camera) { success, error in
-            if success {
-                print("✅ Image saved to Story Light")
-            } else {
-                print("❌ Failed to save image: \(error ?? "Unknown error")")
+        Task { @MainActor in
+            do {
+                try await LiveStoryLightService.shared.save(image, to: album, source: .camera)
+                completion(true, nil)
+            } catch {
+                completion(false, error.localizedDescription)
             }
-            completion(success, error)
         }
     }
 }
@@ -521,13 +524,23 @@ private func flashAccessibilityLabel(for mode: AVCaptureDevice.FlashMode) -> Str
 
 extension CameraViewModel: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        if error != nil { return }
-
-        guard let imageData = photo.fileDataRepresentation(),
-              let raw = UIImage(data: imageData) else { return }
+        guard error == nil, let imageData = photo.fileDataRepresentation(),
+              let raw = UIImage(data: imageData) else {
+            DispatchQueue.main.async {
+                self.isCapturing = false
+                self.runtimeErrorMessage = error?.localizedDescription
+                    ?? "The photo could not be captured. Please try again."
+            }
+            return
+        }
 
         DispatchQueue.main.async {
-            self.capturedImage = raw.normalizedForImageProcessing()
+            self.isCapturing = false
+            // Keep the original with its EXIF orientation for preview. The
+            // storage encoder applies orientation while downscaling, avoiding
+            // a full-resolution bitmap allocation on newer cameras.
+            self.capturedImage = raw
+            withAnimation { self.isTaken = true }
             self.stopSession()
         }
     }
@@ -543,6 +556,27 @@ struct CameraView: View {
     var onCaptureCompleted: (() -> Void)? = nil
     @State private var isSavingPhoto = false
     @State private var saveError: String?
+    @State private var selectedAlbumID: UUID?
+    @State private var destinations: [AlbumEntity] = []
+    @AppStorage("preferredCameraStoryLightID") private var preferredAlbumID = ""
+
+    private var selectedAlbum: AlbumEntity? {
+        destinations.first { $0.id == selectedAlbumID }
+    }
+
+    private func refreshDestinations() {
+        guard let user = UserManager.shared.getCurrentUser() else { destinations = []; selectedAlbumID = nil; return }
+        destinations = AlbumManager.shared.getAlbums(for: user).filter {
+            !$0.isExternalStoryLight || $0.sourceAlbumId != nil
+        }
+        if let selectedAlbum, AlbumManager.shared.canAddImage(to: selectedAlbum) { return }
+        if let preferred = destinations.first(where: { $0.id?.uuidString == preferredAlbumID }),
+           AlbumManager.shared.canAddImage(to: preferred) {
+            selectedAlbumID = preferred.id
+            return
+        }
+        selectedAlbumID = AlbumManager.shared.resolveTargetAlbum(for: user)?.id
+    }
 
     var body: some View {
         ZStack {
@@ -554,6 +588,35 @@ struct CameraView: View {
                     .edgesIgnoringSafeArea(.all)
 
                 VStack {
+                    if !camera.isTaken {
+                        Menu {
+                            ForEach(destinations, id: \.objectID) { album in
+                                Button {
+                                    selectedAlbumID = album.id
+                                    preferredAlbumID = album.id?.uuidString ?? ""
+                                } label: {
+                                    Label("\(album.name ?? "Story Light") · \(AlbumManager.shared.getImageCount(for: album))/\(album.maxImages)",
+                                          systemImage: selectedAlbumID == album.id ? "checkmark.circle.fill" : "circle")
+                                }
+                                .disabled(!AlbumManager.shared.canAddImage(to: album))
+                            }
+                        } label: {
+                            Label("Save to \(selectedAlbum?.name ?? "Choose Story Light")", systemImage: "folder")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .accessibilityHint("Choose where the next camera photo will be saved")
+                        .padding(.top, 10)
+                        if selectedAlbum == nil {
+                            Text("No Story Light has space right now. Free space before taking a photo.")
+                                .font(.caption)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                        }
+                    }
                     HStack {
                         // Camera switch button (only show when not taken)
                         if !camera.isTaken {
@@ -735,11 +798,17 @@ struct CameraView: View {
                                         .shadow(color: Color.black.opacity(0.3), radius: 10, y: 5)
                                 }
                                 .padding(.horizontal)
+                                .accessibilityLabel("Retake photo")
 
                                 Button(action: {
                                     guard !isSavingPhoto else { return }
                                     isSavingPhoto = true
-                                    camera.savePicture { success, error in
+                                    guard let destination = selectedAlbum else {
+                                        saveError = "Choose a Story Light with space for this photo."
+                                        isSavingPhoto = false
+                                        return
+                                    }
+                                    camera.savePicture(to: destination) { success, error in
                                         DispatchQueue.main.async {
                                             isSavingPhoto = false
                                             if success {
@@ -800,6 +869,7 @@ struct CameraView: View {
                                 }
                                 .padding(.horizontal)
                                 .disabled(isSavingPhoto)
+                                .accessibilityLabel("Save photo")
                             } else {
                                 Button(action: camera.takePicture) {
                                     ZStack {
@@ -836,6 +906,8 @@ struct CameraView: View {
                                     }
                                     .shadow(color: Color.black.opacity(0.4), radius: 20, y: 10)
                                 }
+                                .disabled(selectedAlbum == nil || camera.isCapturing)
+                                .accessibilityLabel("Take photo")
                         }
                     }
                     .padding(.bottom, 40)
@@ -876,6 +948,15 @@ struct CameraView: View {
             Text(saveError ?? "Please try again.")
         }
         .edgesIgnoringSafeArea(.all)
+        .onAppear {
+            // Creating missing folders posts a repository notification. Do it
+            // once here, never from the notification-driven refresh below.
+            UserManager.shared.ensureDefaultAlbumsForCurrentUser()
+            refreshDestinations()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .storyLightRepositoryDidChange)) { _ in
+            refreshDestinations()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:

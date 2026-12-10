@@ -66,6 +66,25 @@ final class BackendClient {
         try await perform(method: "DELETE", path: path, query: [], bodyData: nil)
     }
 
+    func uploadEncryptedPhoto(_ data: Data, path: String) async throws {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        for (key, value) in try await authHeaders() { request.setValue(value, forHTTPHeaderField: key) }
+        request.httpBody = data
+        let (body, response) = try await rawPerform(request)
+        try Self.throwIfError(data: body, response: response)
+    }
+
+    func downloadEncryptedPhoto(path: String) async throws -> Data {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "GET"
+        for (key, value) in try await authHeaders() { request.setValue(value, forHTTPHeaderField: key) }
+        let (body, response) = try await rawPerform(request)
+        try Self.throwIfError(data: body, response: response)
+        return body
+    }
+
     /// Streams a raw blob (the encrypted capsule) for an accepted share's ticket.
     func downloadBlob(path: String, ticket: String) async throws -> Data {
         let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path

@@ -5,7 +5,8 @@
   "description": "Zero-knowledge Cloud Run service for sharing Lumistora capsules between users",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"

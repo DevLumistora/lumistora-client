@@ -20,15 +20,12 @@ class ImageStorageManager {
     private init() {}
     
     func saveImage(_ image: UIImage, completion: @escaping (Result<String, Error>) -> Void) {
-        // Downscale and compress image
-        let compressedImage = compressAndDownscale(image)
-        
         // Generate unique filename
         let filename = "\(UUID().uuidString).jpg"
         let fileURL = imagesDirectory.appendingPathComponent(filename)
         
         // Save as JPEG with compression
-        guard let imageData = compressedImage.jpegData(compressionQuality: 0.7) else {
+        guard let imageData = encodedJPEG(image) else {
             completion(.failure(NSError(domain: "ImageStorageManager", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to JPEG"])))
             return
         }
@@ -41,6 +38,10 @@ class ImageStorageManager {
         } catch {
             completion(.failure(error))
         }
+    }
+
+    func encodedJPEG(_ image: UIImage) -> Data? {
+        compressAndDownscale(image).jpegData(compressionQuality: 0.7)
     }
     
     /// Returns the raw stored JPEG bytes for a path (used when bundling a capsule
@@ -103,37 +104,21 @@ class ImageStorageManager {
     }
     
     private func compressAndDownscale(_ image: UIImage) -> UIImage {
-        let image = image.normalizedForImageProcessing()
         let maxDimension: CGFloat = 1920 // Max dimension for storage
         let originalSize = image.size
+        guard originalSize.width > 0, originalSize.height > 0 else { return image }
+        let ratio = min(1, maxDimension / max(originalSize.width, originalSize.height))
+        if ratio == 1 && image.imageOrientation == .up { return image }
+        let newSize = CGSize(width: max(1, (originalSize.width * ratio).rounded()),
+                             height: max(1, (originalSize.height * ratio).rounded()))
         
-        // Calculate new size maintaining aspect ratio
-        let aspectRatio = originalSize.width / originalSize.height
-        var newSize: CGSize
-        
-        if originalSize.width > originalSize.height {
-            // Landscape
-            if originalSize.width > maxDimension {
-                newSize = CGSize(width: maxDimension, height: maxDimension / aspectRatio)
-            } else {
-                return image
-            }
-        } else {
-            // Portrait or square
-            if originalSize.height > maxDimension {
-                newSize = CGSize(width: maxDimension * aspectRatio, height: maxDimension)
-            } else {
-                return image
-            }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: newSize, format: format).image { _ in
+            // UIImage.draw applies EXIF orientation while rendering at the
+            // final size, avoiding a full-resolution intermediate bitmap.
+            image.draw(in: CGRect(origin: .zero, size: newSize))
         }
-        
-        // Create resized image
-        UIGraphicsBeginImageContextWithOptions(newSize, false, 0.8)
-        image.draw(in: CGRect(origin: .zero, size: newSize))
-        let resizedImage = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-        
-        return resizedImage ?? image
     }
 }
-

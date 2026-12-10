@@ -334,18 +334,4 @@ class ProductAnalyzer {
         return nil
     }
     
-    // MARK: - Generate Search URL
-    func generateSearchURL(for productInfo: ProductInfo) -> URL? {
-        guard productInfo.isValid else { return nil }
-        
-        // Create a Google Shopping search URL
-        let query = productInfo.searchQuery
-            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        
-        // Google Shopping URL
-        let urlString = "https://www.google.com/search?tbm=shop&q=\(query)"
-        
-        return URL(string: urlString)
-    }
 }
-

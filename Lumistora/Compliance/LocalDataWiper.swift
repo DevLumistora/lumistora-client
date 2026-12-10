@@ -13,23 +13,37 @@ import CoreData
 enum LocalDataWiper {
 
     static func wipeAll() {
+        IndexingQueue.shared.resetForLocalDataWipe()
         wipeCoreData()
         wipeImageFiles()
         wipePreferences()
+        UserManager.shared.clearCurrentUser()
+        UserManager.shared.ensureDefaultAlbumsForCurrentUser()
+        NotificationCenter.default.post(name: .localDataDidReset, object: nil)
     }
 
     private static func wipeCoreData() {
         let context = UserManager.shared.viewContext
-        let entities = ["UserEntity", "AlbumEntity", "ImageEntity",
-                        "LabelEntity", "ObjectEntity", "SceneEntity",
-                        "ColorEntity", "BrandEntity", "FaceEntity"]
-        for name in entities {
-            let fetch = NSFetchRequest<NSFetchRequestResult>(entityName: name)
-            let delete = NSBatchDeleteRequest(fetchRequest: fetch)
-            _ = try? context.execute(delete)
+        let entities = ["LabelEntity", "ObjectEntity", "SceneEntity",
+                        "ColorEntity", "BrandEntity", "FaceEntity",
+                        "ImageEntity", "AlbumEntity", "UserEntity"]
+
+        context.performAndWait {
+            context.reset()
+            do {
+                for name in entities {
+                    let fetch = NSFetchRequest<NSManagedObject>(entityName: name)
+                    for object in try context.fetch(fetch) where !object.isDeleted {
+                        context.delete(object)
+                    }
+                }
+                try context.save()
+            } catch {
+                context.rollback()
+                print("❌ Failed to completely clear local Core Data: \(error)")
+            }
+            context.reset()
         }
-        context.reset()
-        try? context.save()
     }
 
     private static func wipeImageFiles() {
@@ -41,9 +55,16 @@ enum LocalDataWiper {
 
     private static func wipePreferences() {
         let defaults = UserDefaults.standard
-        for key in ["lumistora.blockedSenderIds", "lumistora.blockedSenderNames",
-                    LegalAcceptance.acceptedKey] {
+        let removableKeys = defaults.dictionaryRepresentation().keys.filter {
+            ($0.hasPrefix("lumistora.") && $0 != InstallationLifecycle.markerKey)
+                || $0 == "hasSeenCapsuleShareHint"
+        }
+        for key in removableKeys {
             defaults.removeObject(forKey: key)
         }
     }
+}
+
+extension Notification.Name {
+    static let localDataDidReset = Notification.Name("lumistora.localDataDidReset")
 }

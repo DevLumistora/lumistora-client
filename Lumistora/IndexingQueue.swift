@@ -2,166 +2,172 @@ import Foundation
 import CoreData
 import UIKit
 
-class IndexingQueue: ObservableObject {
+final class IndexingQueue: ObservableObject {
     static let shared = IndexingQueue()
-    
-    @Published var isIndexing = false
-    @Published var indexingProgress: Double = 0.0
-    @Published var currentIndexingImageId: UUID?
-    
-    private var queue: [ImageEntity] = []
+
+    @Published private(set) var isIndexing = false
+    @Published private(set) var indexingProgress: Double = 0
+    @Published private(set) var currentIndexingImageId: UUID?
+    @Published private(set) var indexingAlbumIDs: Set<NSManagedObjectID> = []
+
+    private struct Item {
+        let imageID: UUID
+        let albumID: NSManagedObjectID
+        let filePath: String
+    }
+
+    private var queue: [Item] = []
+    private var pendingCountByAlbum: [NSManagedObjectID: Int] = [:]
     private var isProcessing = false
-    
+    private var generation: UInt = 0
+
     private init() {}
-    
+
+    func isIndexing(_ album: AlbumEntity) -> Bool {
+        indexingAlbumIDs.contains(album.objectID)
+    }
+
     func addImage(_ imageEntity: ImageEntity) {
-        // Only add if not already indexed
-        guard !imageEntity.isIndexed else { return }
-        
-        queue.append(imageEntity)
+        guard !imageEntity.isIndexed,
+              let imageID = imageEntity.id,
+              let albumID = imageEntity.album?.objectID,
+              let filePath = imageEntity.filePath else { return }
+
+        queue.append(Item(imageID: imageID, albumID: albumID, filePath: filePath))
+        pendingCountByAlbum[albumID, default: 0] += 1
+        indexingAlbumIDs.insert(albumID)
         processQueue()
     }
-    
+
+    /// Invalidates queued and in-flight callbacks before account data is erased.
+    /// An analyzer that finishes after this call is ignored and cannot recreate
+    /// metadata in the freshly reset repository.
+    func resetForLocalDataWipe() {
+        generation &+= 1
+        queue.removeAll()
+        pendingCountByAlbum.removeAll()
+        indexingAlbumIDs.removeAll()
+        isProcessing = false
+        isIndexing = false
+        indexingProgress = 0
+        currentIndexingImageId = nil
+    }
+
     private func processQueue() {
         guard !isProcessing else { return }
         guard !queue.isEmpty else {
-            DispatchQueue.main.async {
-                self.isIndexing = false
-                self.indexingProgress = 0.0
-                self.currentIndexingImageId = nil
-            }
+            isIndexing = false
+            indexingProgress = 0
+            currentIndexingImageId = nil
             return
         }
-        
+
         isProcessing = true
-        DispatchQueue.main.async {
-            self.isIndexing = true
-        }
-        
-        let imageEntity = queue.removeFirst()
-        
-        DispatchQueue.main.async {
-            self.currentIndexingImageId = imageEntity.id
-            self.indexingProgress = 0.1
-        }
-        
-        // Load image from file system
-        guard let filePath = imageEntity.filePath,
-              let image = ImageStorageManager.shared.loadImage(from: filePath) else {
-            print("❌ Failed to load image for indexing: \(imageEntity.id?.uuidString ?? "unknown")")
-            isProcessing = false
-            processQueue()
+        isIndexing = true
+        let item = queue.removeFirst()
+        let itemGeneration = generation
+        currentIndexingImageId = item.imageID
+        indexingProgress = 0.1
+
+        guard let image = ImageStorageManager.shared.loadImage(from: item.filePath) else {
+            print("❌ Failed to load image for indexing: \(item.imageID.uuidString)")
+            finish(item, generation: itemGeneration)
             return
         }
-        
-        DispatchQueue.main.async {
-            self.indexingProgress = 0.3
-        }
-        
-        // Analyze image
+
+        indexingProgress = 0.3
         ImageAnalyzer.shared.analyzeImage(image) { [weak self] metadata in
-            guard let self = self else { return }
-            
             DispatchQueue.main.async {
-                self.indexingProgress = 0.7
-            }
-            
-            // Save metadata to Core Data
-            let context = UserManager.shared.viewContext
-            
-            // Find the image entity
-            guard let imageId = imageEntity.id else {
-                self.isProcessing = false
-                self.processQueue()
-                return
-            }
-            
-            let fetchRequest: NSFetchRequest<ImageEntity> = ImageEntity.fetchRequest()
-            fetchRequest.predicate = NSPredicate(format: "id == %@", imageId as CVarArg)
-            
-            guard let savedImageEntity = try? context.fetch(fetchRequest).first else {
-                self.isProcessing = false
-                self.processQueue()
-                return
-            }
-            
-            // Update image entity with metadata
-            savedImageEntity.searchableText = metadata.searchableText
-            savedImageEntity.isIndexed = true
-            
-            // Save labels
-            metadata.labels.forEach { label in
-                let labelEntity = LabelEntity(context: context)
-                labelEntity.name = label.name
-                labelEntity.confidence = label.confidence
-                labelEntity.image = savedImageEntity
-            }
-            
-            // Save colors
-            metadata.colors.forEach { color in
-                let colorEntity = ColorEntity(context: context)
-                colorEntity.name = color.name
-                colorEntity.confidence = color.confidence
-                colorEntity.image = savedImageEntity
-            }
-            
-            // Save objects
-            metadata.objects.forEach { object in
-                let objectEntity = ObjectEntity(context: context)
-                objectEntity.name = object.name
-                objectEntity.confidence = object.confidence
-                objectEntity.image = savedImageEntity
-            }
-            
-            // Save scenes
-            metadata.scenes.forEach { scene in
-                let sceneEntity = SceneEntity(context: context)
-                sceneEntity.name = scene.name
-                sceneEntity.confidence = scene.confidence
-                sceneEntity.image = savedImageEntity
-            }
-            
-            // Save faces
-            metadata.faces.forEach { face in
-                let faceEntity = FaceEntity(context: context)
-                faceEntity.faceType = face.name
-                faceEntity.confidence = face.confidence
-                faceEntity.image = savedImageEntity
-            }
-            
-            // Save brands
-            metadata.brands.forEach { brand in
-                let brandEntity = BrandEntity(context: context)
-                brandEntity.name = brand.brandName
-                brandEntity.confidence = brand.confidence
-                if let boundingBox = brand.boundingBox {
-                    brandEntity.boundingBoxX = boundingBox.origin.x
-                    brandEntity.boundingBoxY = boundingBox.origin.y
-                    brandEntity.boundingBoxWidth = boundingBox.size.width
-                    brandEntity.boundingBoxHeight = boundingBox.size.height
-                }
-                brandEntity.image = savedImageEntity
-            }
-            
-            do {
-                try context.save()
-                print("✅ Image indexed successfully: \(imageId.uuidString)")
-                
-                DispatchQueue.main.async {
-                    self.indexingProgress = 1.0
-                }
-                
-                // Small delay before processing next
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    self.isProcessing = false
-                    self.processQueue()
-                }
-            } catch {
-                print("❌ Failed to save indexed metadata: \(error)")
-                self.isProcessing = false
-                self.processQueue()
+                self?.apply(metadata, to: item, generation: itemGeneration)
             }
         }
     }
-}
 
+    private func apply(_ metadata: ImageMetadata, to item: Item, generation itemGeneration: UInt) {
+        guard generation == itemGeneration else { return }
+        indexingProgress = 0.7
+
+        let context = UserManager.shared.viewContext
+        let fetchRequest: NSFetchRequest<ImageEntity> = ImageEntity.fetchRequest()
+        fetchRequest.predicate = NSPredicate(format: "id == %@", item.imageID as CVarArg)
+
+        guard let savedImage = try? context.fetch(fetchRequest).first else {
+            finish(item, generation: itemGeneration)
+            return
+        }
+
+        savedImage.searchableText = metadata.searchableText
+        savedImage.isIndexed = true
+
+        metadata.labels.forEach { label in
+            let entity = LabelEntity(context: context)
+            entity.name = label.name
+            entity.confidence = label.confidence
+            entity.image = savedImage
+        }
+        metadata.colors.forEach { color in
+            let entity = ColorEntity(context: context)
+            entity.name = color.name
+            entity.confidence = color.confidence
+            entity.image = savedImage
+        }
+        metadata.objects.forEach { object in
+            let entity = ObjectEntity(context: context)
+            entity.name = object.name
+            entity.confidence = object.confidence
+            entity.image = savedImage
+        }
+        metadata.scenes.forEach { scene in
+            let entity = SceneEntity(context: context)
+            entity.name = scene.name
+            entity.confidence = scene.confidence
+            entity.image = savedImage
+        }
+        metadata.faces.forEach { face in
+            let entity = FaceEntity(context: context)
+            entity.faceType = face.name
+            entity.confidence = face.confidence
+            entity.image = savedImage
+        }
+        metadata.brands.forEach { brand in
+            let entity = BrandEntity(context: context)
+            entity.name = brand.brandName
+            entity.confidence = brand.confidence
+            if let box = brand.boundingBox {
+                entity.boundingBoxX = box.origin.x
+                entity.boundingBoxY = box.origin.y
+                entity.boundingBoxWidth = box.size.width
+                entity.boundingBoxHeight = box.size.height
+            }
+            entity.image = savedImage
+        }
+
+        do {
+            try context.save()
+            indexingProgress = 1
+            print("✅ Image indexed successfully: \(item.imageID.uuidString)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.finish(item, generation: itemGeneration)
+            }
+        } catch {
+            print("❌ Failed to save indexed metadata: \(error)")
+            context.rollback()
+            finish(item, generation: itemGeneration)
+        }
+    }
+
+    private func finish(_ item: Item, generation itemGeneration: UInt) {
+        guard generation == itemGeneration else { return }
+
+        let remaining = max(0, (pendingCountByAlbum[item.albumID] ?? 1) - 1)
+        if remaining == 0 {
+            pendingCountByAlbum.removeValue(forKey: item.albumID)
+            indexingAlbumIDs.remove(item.albumID)
+        } else {
+            pendingCountByAlbum[item.albumID] = remaining
+        }
+
+        isProcessing = false
+        processQueue()
+    }
+}

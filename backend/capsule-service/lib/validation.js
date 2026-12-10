@@ -61,6 +61,15 @@ function optionalItemCount(value) {
   return n;
 }
 
+/** Downloads require an explicit boolean opt-in; legacy shares are read-only. */
+function optionalAllowsDownloads(value) {
+  if (value == null) return false;
+  if (typeof value !== "boolean") {
+    throw Errors.invalid("'allowsDownloads' must be a boolean.");
+  }
+  return value;
+}
+
 // ── Identity + E2E key validators ────────────────────────────────────────────
 
 /** Normalizes + validates a Telegram-style username. Returns the lowercase form. */
@@ -126,6 +135,7 @@ module.exports = {
   optionalTtlHours,
   optionalLabel,
   optionalItemCount,
+  optionalAllowsDownloads,
   requireUsername,
   requirePublicKey,
   requireWrappedKey,

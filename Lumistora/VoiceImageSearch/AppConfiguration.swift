@@ -30,14 +30,6 @@ enum AppConfiguration {
         return URL(string: raw)
     }
 
-    /// Cloud Run proxy URL for eBay product search (`GET /shopping/search`).
-    static var shoppingProxyURL: URL? {
-        guard let raw = resolvedString(forKey: "ShoppingProxyURL", environmentKeys: ["SHOPPING_PROXY_URL"]) else {
-            return nil
-        }
-        return URL(string: raw)
-    }
-
     /// Cloud Run base URL for the Capsule Share service (`POST /v1/shares`, …).
     /// Falls back to the deployed default when no override is provided.
     static var capsuleServiceURL: URL {

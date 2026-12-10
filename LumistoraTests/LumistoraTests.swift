@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import CoreData
 import Testing
 @testable import Lumistora
 
@@ -21,6 +22,27 @@ struct PhoneNumberInputTests {
 
     @Test func rejectsNumberWithoutCountryPrefix() {
         #expect(PhoneNumberInput.normalizedE164("9876543210") == nil)
+    }
+}
+
+struct InstallationLifecycleTests {
+
+    @Test func clearsPersistedCredentialsForFreshContainer() {
+        #expect(InstallationLifecycle.shouldClearRestoredCredentials(
+            hasInstallationMarker: false,
+            hasExistingLocalStore: false
+        ))
+    }
+
+    @Test func preservesSessionOnNormalLaunchAndLegacyUpgrade() {
+        #expect(!InstallationLifecycle.shouldClearRestoredCredentials(
+            hasInstallationMarker: true,
+            hasExistingLocalStore: true
+        ))
+        #expect(!InstallationLifecycle.shouldClearRestoredCredentials(
+            hasInstallationMarker: false,
+            hasExistingLocalStore: true
+        ))
     }
 }
 
@@ -57,6 +79,68 @@ struct StoryLightNamingTests {
             senderUsername: "@raj",
             existingNames: existing
         ) == "Raj’s Story Light 4")
+    }
+}
+
+@MainActor
+struct UserIdentityMergeTests {
+
+    @Test func keepsAnonymousPhotoWhenReturningPhoneAccountAlreadyExists() async throws {
+        let modelURL = try #require(Bundle.main.url(forResource: "Lumistora", withExtension: "momd"))
+        let model = try #require(NSManagedObjectModel(contentsOf: modelURL))
+        let container = NSPersistentContainer(name: "Lumistora", managedObjectModel: model)
+        let description = NSPersistentStoreDescription()
+        description.type = NSInMemoryStoreType
+        container.persistentStoreDescriptions = [description]
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            container.loadPersistentStores { _, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: ()) }
+            }
+        }
+
+        let context = container.viewContext
+        let anonymous = UserEntity(context: context)
+        anonymous.id = UUID()
+        anonymous.firebaseUID = "temporary-anonymous-uid"
+        anonymous.maxImagesPerAlbum = 10
+
+        let temporaryFolder = AlbumEntity(context: context)
+        temporaryFolder.id = UUID()
+        temporaryFolder.name = StoryLightNaming.first
+        temporaryFolder.ownedSlot = 1
+        temporaryFolder.origin = "owned"
+        temporaryFolder.maxImages = 10
+        temporaryFolder.user = anonymous
+
+        let justCaptured = ImageEntity(context: context)
+        justCaptured.id = UUID()
+        justCaptured.timestamp = Date()
+        justCaptured.filePath = "new-photo.jpg"
+        justCaptured.album = temporaryFolder
+
+        let returning = UserEntity(context: context)
+        returning.id = UUID()
+        returning.firebaseUID = "verified-phone-uid"
+        returning.maxImagesPerAlbum = 10
+
+        let existingFolder = AlbumEntity(context: context)
+        existingFolder.id = UUID()
+        existingFolder.name = StoryLightNaming.first
+        existingFolder.ownedSlot = 1
+        existingFolder.origin = "owned"
+        existingFolder.maxImages = 10
+        existingFolder.user = returning
+
+        try context.save()
+        UserManager.shared.mergeLocalUser(anonymous, into: returning, context: context)
+
+        let users = try context.fetch(UserEntity.fetchRequest())
+        #expect(users.count == 1)
+        #expect(users.first?.objectID == returning.objectID)
+        #expect(justCaptured.album?.objectID == existingFolder.objectID)
+        #expect(justCaptured.album?.user?.objectID == returning.objectID)
     }
 }
 
@@ -114,220 +198,33 @@ struct LocalSearchIntentParserTests {
     }
 }
 
-// MARK: - Product decoding
-
-struct ProductTests {
-
-    @Test func decodesFullProduct() throws {
-        let json = """
-        {
-            "id": "v1|123|0",
-            "title": "Nike Air Max 90",
-            "price": 89.99,
-            "currency": "USD",
-            "imageUrl": "https://i.ebayimg.com/images/g/abc/s-l500.jpg",
-            "buyUrl": "https://www.ebay.com/itm/123",
-            "seller": "sneaker_store",
-            "condition": "New",
-            "source": "ebay"
-        }
-        """.data(using: .utf8)!
-
-        let product = try JSONDecoder().decode(Product.self, from: json)
-
-        #expect(product.id == "v1|123|0")
-        #expect(product.title == "Nike Air Max 90")
-        #expect(product.price == 89.99)
-        #expect(product.currency == "USD")
-        #expect(product.imageUrl == "https://i.ebayimg.com/images/g/abc/s-l500.jpg")
-        #expect(product.buyUrl == "https://www.ebay.com/itm/123")
-        #expect(product.seller == "sneaker_store")
-        #expect(product.condition == "New")
-        #expect(product.source == "ebay")
-        #expect(product.formattedPrice.contains("89.99") || product.formattedPrice.contains("90"))
-        #expect(product.buyURL != nil)
-        #expect(product.imageURL != nil)
-    }
-
-    @Test func decodesPartialProduct() throws {
-        let json = """
-        {
-            "id": "v1|456|0",
-            "title": "Vintage Camera",
-            "price": null,
-            "currency": null,
-            "imageUrl": null,
-            "buyUrl": "https://www.ebay.com/itm/456",
-            "seller": null,
-            "condition": null,
-            "source": "ebay"
-        }
-        """.data(using: .utf8)!
-
-        let product = try JSONDecoder().decode(Product.self, from: json)
-
-        #expect(product.id == "v1|456|0")
-        #expect(product.title == "Vintage Camera")
-        #expect(product.price == nil)
-        #expect(product.formattedPrice == "Price unavailable")
-        #expect(product.imageURL == nil)
-        #expect(product.buyURL != nil)
-    }
-
-    @Test func malformedJSONThrows() {
-        let json = "{ not valid json }".data(using: .utf8)!
-        #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(Product.self, from: json)
-        }
-    }
-
-    @Test func productEquality() throws {
-        let json = """
-        {"id":"a","title":"Test","price":10,"currency":"USD","imageUrl":"https://x.com/i.jpg","buyUrl":"https://x.com","seller":"s","condition":"New","source":"ebay"}
-        """.data(using: .utf8)!
-
-        let a = try JSONDecoder().decode(Product.self, from: json)
-        let b = try JSONDecoder().decode(Product.self, from: json)
-        #expect(a == b)
-    }
-}
-
-// MARK: - ShoppingService
-
-struct ShoppingServiceTests {
-
-    @Test func buildsCorrectSearchURL() async throws {
-        let session = makeMockSession { request in
-            let url = try #require(request.url)
-            #expect(url.path.hasSuffix("/shopping/search"))
-            #expect(url.query?.contains("q=Nike") == true || url.query?.contains("q=Nike+") == true)
-            #expect(url.query?.contains("country=US") == true)
-            #expect(url.query?.contains("limit=20") == true)
-            #expect(url.query?.contains("offset=0") == true)
-
-            let response = HTTPURLResponse(
-                url: url,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: nil
-            )!
-            let body = """
-            [{"id":"1","title":"Shoe","price":50,"currency":"USD","imageUrl":"https://i.ebayimg.com/x.jpg","buyUrl":"https://ebay.com/1","seller":"s","condition":"New","source":"ebay"}]
-            """.data(using: .utf8)!
-            return (response, body)
-        }
-
-        let service = ShoppingService(session: session)
-        let products = try await service.searchProducts(query: "Nike", country: "US")
-        #expect(products.count == 1)
-        #expect(products.first?.title == "Shoe")
-    }
-
-    @Test func mapsServerError() async {
-        let session = makeMockSession { request in
-            let url = try #require(request.url)
-            let response = HTTPURLResponse(url: url, statusCode: 502, httpVersion: nil, headerFields: nil)!
-            return (response, Data())
-        }
-
-        let service = ShoppingService(session: session)
-        await #expect(throws: ShoppingError.serverError(code: 502)) {
-            try await service.searchProducts(query: "Nike", country: "US")
-        }
-    }
-
-    @Test func mapsEmptyResultsToNoResults() async {
-        let session = makeMockSession { request in
-            let url = try #require(request.url)
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, "[]".data(using: .utf8)!)
-        }
-
-        let service = ShoppingService(session: session)
-        await #expect(throws: ShoppingError.noResults) {
-            try await service.searchProducts(query: "Nike", country: "US")
-        }
-    }
-
-    @Test func mapsDecodingError() async {
-        let session = makeMockSession { request in
-            let url = try #require(request.url)
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, "not json".data(using: .utf8)!)
-        }
-
-        let service = ShoppingService(session: session)
-        await #expect(throws: ShoppingError.decodingError) {
-            try await service.searchProducts(query: "Nike", country: "US")
-        }
-    }
-}
-
-// MARK: - ShoppingViewModel
-
-@MainActor
-struct ShoppingViewModelTests {
-
-    @Test func loadingToLoaded() async {
-        let mock = MockShoppingService(
-            results: [
-                Product(id: "1", title: "Item", price: 10, currency: "USD",
-                        imageUrl: "https://i.ebayimg.com/x.jpg", buyUrl: "https://ebay.com/1",
-                        seller: "s", condition: "New", source: "ebay")
-            ],
-            error: nil,
-            delay: .milliseconds(50)
-        )
-        let vm = ShoppingViewModel(query: "Nike shoes", country: "US", service: mock)
-
-        #expect(vm.isLoading == false)
-        #expect(vm.products.isEmpty)
-
-        let loadTask = Task { await vm.load() }
-        await Task.yield()
-        #expect(vm.isLoading == true)
-        await loadTask.value
-
-        #expect(vm.isLoading == false)
-        #expect(vm.products.count == 1)
-        #expect(vm.errorMessage == nil)
-        #expect(vm.isEmpty == false)
-    }
-
-    @Test func loadingToError() async {
-        let mock = MockShoppingService(results: [], error: ShoppingError.networkError)
-        let vm = ShoppingViewModel(query: "Nike shoes", country: "US", service: mock)
-
-        await vm.load()
-
-        #expect(vm.isLoading == false)
-        #expect(vm.products.isEmpty)
-        #expect(vm.errorMessage != nil)
-    }
-
-    @Test func loadingToEmpty() async {
-        let mock = MockShoppingService(results: [], error: ShoppingError.noResults)
-        let vm = ShoppingViewModel(query: "obscure item xyz", country: "US", service: mock)
-
-        await vm.load()
-
-        #expect(vm.isLoading == false)
-        #expect(vm.products.isEmpty)
-        #expect(vm.errorMessage == nil)
-        #expect(vm.isEmpty == true)
-    }
-}
-
 // MARK: - Test helpers
 
 private final class MockURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+    private nonisolated(unsafe) static var handlers: [String: (URLRequest) throws -> (HTTPURLResponse, Data)] = [:]
+    private static let lock = NSLock()
+    private static let handlerHeader = "X-Lumistora-Test-Handler"
+
+    static func register(_ handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)) -> String {
+        let id = UUID().uuidString
+        lock.lock()
+        handlers[id] = handler
+        lock.unlock()
+        return id
+    }
+
+    private static func handler(for request: URLRequest) -> ((URLRequest) throws -> (HTTPURLResponse, Data))? {
+        guard let id = request.value(forHTTPHeaderField: handlerHeader) else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return handlers[id]
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let handler = Self.handler else {
+        guard let handler = Self.handler(for: request) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
@@ -347,23 +244,8 @@ private final class MockURLProtocol: URLProtocol {
 private func makeMockSession(
     handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
 ) -> URLSession {
-    MockURLProtocol.handler = handler
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [MockURLProtocol.self]
+    config.httpAdditionalHeaders = ["X-Lumistora-Test-Handler": MockURLProtocol.register(handler)]
     return URLSession(configuration: config)
-}
-
-private struct MockShoppingService: ProductSearching {
-    let results: [Product]
-    let error: ShoppingError?
-    var delay: Duration = .zero
-
-    func searchProducts(query: String, country: String, offset: Int) async throws -> [Product] {
-        if delay > .zero {
-            try await Task.sleep(for: delay)
-        }
-        if let error { throw error }
-        if results.isEmpty && offset == 0 { throw ShoppingError.noResults }
-        return results
-    }
 }

@@ -30,6 +30,8 @@ const { asyncHandler, errorMiddleware } = require("./lib/errors");
 const shares = require("./lib/shares");
 const profile = require("./lib/profile");
 const feedback = require("./lib/feedback");
+const comments = require("./lib/comments");
+const livePhotos = require("./lib/live-photos");
 
 const app = express();
 app.disable("x-powered-by");
@@ -68,6 +70,18 @@ secure.post("/shares/:shareId/accept", asyncHandler(shares.acceptShare));
 secure.post("/shares/:shareId/decline", asyncHandler(shares.declineShare));
 secure.get("/shares/:shareId", asyncHandler(shares.getShareStatus));
 secure.delete("/shares/:shareId", asyncHandler(shares.revokeShare));
+secure.get("/story-lights/:threadId/comments", asyncHandler(comments.listComments));
+secure.post("/story-lights/:threadId/comments", asyncHandler(comments.postComment));
+secure.delete("/story-lights/:threadId/comments/:commentId", asyncHandler(comments.deleteComment));
+secure.get("/story-lights/:threadId/status", asyncHandler(comments.storyLightStatus));
+secure.delete("/story-lights/:threadId", asyncHandler(comments.deleteStoryLight));
+secure.get("/story-lights/:threadId/members", asyncHandler(livePhotos.members));
+secure.get("/story-lights/:threadId/photos", asyncHandler(livePhotos.listPhotos));
+secure.post("/story-lights/:threadId/photos/:photoId/blob",
+  express.raw({ type: "application/octet-stream", limit: "8mb" }), asyncHandler(livePhotos.uploadBlob));
+secure.get("/story-lights/:threadId/photos/:photoId/blob", asyncHandler(livePhotos.downloadBlob));
+secure.post("/story-lights/:threadId/photos/:photoId", asyncHandler(livePhotos.createPhoto));
+secure.delete("/story-lights/:threadId/photos/:photoId", asyncHandler(livePhotos.deletePhoto));
 
 app.use("/v1", secure);
 

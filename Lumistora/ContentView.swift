@@ -208,6 +208,11 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openStoryLightRepository)) { _ in
             selectedTab = 1
         }
+        .onReceive(NotificationCenter.default.publisher(for: .localDataDidReset)) { _ in
+            dismissReceivedStoryLightToast()
+            isShowingInbox = false
+            isCheckingInbox = false
+        }
         .task(id: pendingInboxEligibilityKey) {
             guard canCheckInbox else { return }
             while !Task.isCancelled {
@@ -1282,7 +1287,7 @@ struct OldImageDetailView: View {
                 
                 // Brand Detection Section
                 if image.metadata["isIndexed"] as? Bool == true {
-                    BrandDetectionView(brands: detectedBrands, productInfo: productInfo)
+                    BrandDetectionView(brands: detectedBrands, productInfo: productInfo, sourceImage: image.image)
                         .padding(.horizontal)
                         .onAppear {
                             loadBrandInformation()
@@ -1396,7 +1401,6 @@ struct FooterMenuItem: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
-    @State private var isPressed = false
     
     var body: some View {
         Button(action: action) {
@@ -1444,22 +1448,8 @@ struct FooterMenuItem: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .scaleEffect(isPressed ? 0.9 : 1.0)
         }
         .buttonStyle(PlainButtonStyle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                        isPressed = true
-                    }
-                }
-                .onEnded { _ in
-                    withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                        isPressed = false
-                    }
-                }
-        )
     }
 }
 

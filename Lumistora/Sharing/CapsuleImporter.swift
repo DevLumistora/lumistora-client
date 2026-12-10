@@ -64,10 +64,12 @@ final class CapsuleImporter {
             senderUsername: decoded.manifest.senderUsername,
             existingNames: existingNames
         )
-        album.maxImages = Int32(max(decoded.manifest.images.count, 1))
+        album.maxImages = max(10, Int32(decoded.manifest.images.count))
         album.origin = "received"
         album.isReadOnly = true
+        album.allowsDownloads = decoded.manifest.canDownload
         album.shareId = shareId
+        album.sourceAlbumId = decoded.manifest.sourceAlbumId?.lowercased()
         album.senderId = senderId
         album.senderName = decoded.manifest.senderName
         album.senderUsername = decoded.manifest.senderUsername
@@ -84,6 +86,7 @@ final class CapsuleImporter {
 
                 let imageEntity = ImageEntity(context: context)
                 imageEntity.id = UUID()
+                imageEntity.sourceImageId = manifestImage.id.lowercased()
                 imageEntity.timestamp = Date()
                 imageEntity.latitude = 0
                 imageEntity.longitude = 0

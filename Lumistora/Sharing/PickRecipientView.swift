@@ -25,6 +25,7 @@ struct PickRecipientView: View {
     @State private var showSetup = false
     @State private var showLegal = false
     @State private var recentRecipients: [UserLookupResponse] = []
+    @State private var allowsDownloads = false
 
     private let recentRecipientsKey = "lumistora.sharing.recentRecipients.v1"
 
@@ -41,7 +42,7 @@ struct PickRecipientView: View {
                     pickStep
                 }
             }
-            .navigationTitle("Share capsule")
+            .navigationTitle("Share Story Light")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .sheet(isPresented: $showSetup) { IdentitySetupView() }
@@ -78,52 +79,56 @@ struct PickRecipientView: View {
     // MARK: - Pick + confirm
 
     private var pickStep: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "paperplane.circle.fill").font(.system(size: 48)).foregroundStyle(.tint)
-            Text(album.name ?? "Capsule").font(.title3).bold()
-            Text("\(AlbumManager.shared.getImageCount(for: album)) photos · end-to-end encrypted")
-                .font(.subheadline).foregroundColor(.secondary)
+        ScrollView {
+            VStack(spacing: 18) {
+                Image(systemName: "paperplane.circle.fill").font(.system(size: 48)).foregroundStyle(.tint)
+                Text(album.name ?? "Capsule").font(.title3).bold()
+                Text("\(AlbumManager.shared.getImageCount(for: album)) photos · end-to-end encrypted")
+                    .font(.subheadline).foregroundColor(.secondary)
 
-            HStack(spacing: 4) {
-                Text("@").font(.title3.bold()).foregroundColor(.secondary)
-                TextField("username", text: $handle)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .font(.title3)
-                    .onSubmit(lookup)
-                    .onChange(of: handle) { _ in recipient = nil; errorMessage = nil }
-            }
-            .padding(.vertical, 10).padding(.horizontal, 14)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal)
-
-            if let recipient {
-                confirmCard(recipient)
-            } else {
-                Button {
-                    lookup()
-                } label: {
-                    Label("Find user", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
+                HStack(spacing: 4) {
+                    Text("@").font(.title3.bold()).foregroundColor(.secondary)
+                    TextField("username", text: $handle)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .font(.title3)
+                        .onSubmit(lookup)
+                        .onChange(of: handle) { _ in recipient = nil; errorMessage = nil }
                 }
-                .buttonStyle(.bordered)
-                .disabled(looking || ProfileManager.validate(handle).normalized == nil)
+                .padding(.vertical, 10).padding(.horizontal, 14)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
                 .padding(.horizontal)
-            }
 
-            if recipient == nil && !recentRecipients.isEmpty {
-                recentlySentSection
-            }
+                if let recipient {
+                    confirmCard(recipient)
+                } else {
+                    Button {
+                        lookup()
+                    } label: {
+                        Label("Find user", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(looking || ProfileManager.validate(handle).normalized == nil)
+                    .padding(.horizontal)
+                }
 
-            if looking { ProgressView() }
-            if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundColor(.red)
+                if recipient == nil && !recentRecipients.isEmpty {
+                    recentlySentSection
+                }
+
+                if looking { ProgressView() }
+                if let errorMessage {
+                    Text(errorMessage).font(.footnote).foregroundColor(.red)
+                        .multilineTextAlignment(.center).padding(.horizontal)
+                }
+
+                Text("Your photos are encrypted on this device and can be opened only by @\(recipient?.username ?? handle).")
+                    .font(.footnote).foregroundColor(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal)
-            }
-
-            Text("Your photos are encrypted on this device and can be opened only by @\(recipient?.username ?? handle).")
-                .font(.footnote).foregroundColor(.secondary)
-                .multilineTextAlignment(.center).padding(.horizontal)
-            Spacer()
-        }.padding(.top, 28)
+                Spacer()
+            }.padding(.vertical, 28)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .disabled(sending)
     }
 
     private var recentlySentSection: some View {
@@ -194,10 +199,31 @@ struct PickRecipientView: View {
             .padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal)
 
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Shared conversation", systemImage: "bubble.left.and.bubble.right")
+                    .font(.subheadline.weight(.semibold))
+                Text("The recipient will join this Story Light’s photo comments. Comments are visible to you and everyone who receives this Story Light, including future recipients.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider().padding(.vertical, 4)
+                Toggle("Allow downloads", isOn: $allowsDownloads)
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityHint("Allow the recipient to save these photos to their photo library.")
+                Text(allowsDownloads
+                     ? "Downloadable · The recipient can save these photos to their photo library."
+                     : "Read-only · The recipient can view these photos in Lumistora. Downloads are disabled.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal)
+
             Button {
                 send(to: recipient)
             } label: {
-                Label(sending ? "Sending…" : "Send capsule", systemImage: "lock.fill")
+                Label(sending ? "Sending…" : "Send Story Light", systemImage: "lock.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).disabled(sending).padding(.horizontal)
@@ -207,10 +233,11 @@ struct PickRecipientView: View {
     private var sentView: some View {
         VStack(spacing: 16) {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
-            Text("Capsule sent").font(.title3).bold()
+            Text("Story Light sent").font(.title3).bold()
             if let recipient { Text("Delivered to @\(recipient.username)'s inbox.").foregroundColor(.secondary) }
             Text("They'll be able to accept it in the app.")
                 .font(.footnote).foregroundColor(.secondary)
+            StoryLightDownloadBadge(allowsDownloads: allowsDownloads)
             Button("Done") { dismiss() }.buttonStyle(.borderedProminent).padding(.top, 8)
             Spacer()
         }.padding(.top, 32)
@@ -235,7 +262,8 @@ struct PickRecipientView: View {
         sending = true; errorMessage = nil
         Task {
             do {
-                _ = try await CapsuleShareService.shared.shareCapsule(album, to: recipient)
+                _ = try await CapsuleShareService.shared.shareCapsule(
+                    album, to: recipient, allowsDownloads: allowsDownloads)
                 rememberRecipient(recipient)
                 sent = true
             } catch {

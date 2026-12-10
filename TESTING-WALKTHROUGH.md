@@ -196,7 +196,7 @@ User ID. In Firebase → Firestore, `usernames/pooja_kk` exists with a `publicKe
    pick a username (e.g. `alex_r`). Redo step 1 targeting `@alex_r` from A.
 3. On **B**: About → **Inbox** → the capsule from `@pooja_kk` appears → open it →
    **Accept & open** → **Add to my capsules**.
-4. Open the received capsule → tap a photo → tap a detected brand/item → confirm eBay
+4. Open a downloadable photo → Explore Products → share it to the Google app’s Lens action
    shopping results.
 5. Back in the Inbox, also try **Decline**, **Report**, and **Block sender** on a
    second test share.

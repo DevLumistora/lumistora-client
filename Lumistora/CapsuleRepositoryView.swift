@@ -3,8 +3,12 @@ import CoreData
 import Vision
 
 struct CapsuleRepositoryView: View {
+    @EnvironmentObject private var auth: AuthManager
+    @ObservedObject private var profile = ProfileManager.shared
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var indexingQueue = IndexingQueue.shared
     @State private var albums: [AlbumEntity] = []
+    @State private var pendingShares: [InboxItem] = []
     @State private var searchText = ""
     @State private var isSearching = false
     @State private var searchResults: [ImageEntity] = []
@@ -19,6 +23,14 @@ struct CapsuleRepositoryView: View {
     @State private var deleteToken: DeleteAlbumToken?
     @State private var isDeletingStoryLight = false
     @State private var deletionError: String?
+    @State private var pendingReviewToken: PendingReviewToken?
+    @State private var renameToken: RenameAlbumToken?
+    @State private var renameText = ""
+    @State private var folderActionError: String?
+    @State private var folderActionSuccess: String?
+    @State private var isDownloadingStoryLight = false
+    @State private var isSyncingStoryLights = false
+    @State private var showIdentitySetup = false
     @AppStorage("hasSeenCapsuleShareHint") private var hasSeenShareHint = false
 
     /// Identifiable wrapper so a selected capsule can drive a `.sheet(item:)`.
@@ -32,7 +44,21 @@ struct CapsuleRepositoryView: View {
         var id: NSManagedObjectID { album.objectID }
     }
 
+    private struct PendingReviewToken: Identifiable {
+        let item: InboxItem
+        var id: String { item.shareId }
+    }
+
+    private struct RenameAlbumToken: Identifiable {
+        let album: AlbumEntity
+        var id: NSManagedObjectID { album.objectID }
+    }
+
     var body: some View {
+        repositoryPresentation
+    }
+
+    private var repositoryContent: some View {
         ZStack {
             // Solid background for better contrast
             Color.white
@@ -42,6 +68,10 @@ struct CapsuleRepositoryView: View {
                 if isShareSelectionMode {
                     shareSelectionHeader
                         .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if !auth.isPhoneVerified || !profile.hasUsername {
+                    verificationBar
                 }
 
                 // Content
@@ -55,10 +85,11 @@ struct CapsuleRepositoryView: View {
                     // Albums View
                     AlbumsGridView(
                         albums: albums,
+                        pendingShares: pendingShares,
                         isShareSelectionMode: isShareSelectionMode,
                         selectedForShare: selectedForShare,
                         onEnterShareSelection: { objectID in
-                            enterShareSelection(selecting: objectID)
+                            requestShareSelection(for: objectID)
                         },
                         onToggleShareSelection: { objectID in
                             toggleShareSelection(objectID)
@@ -68,8 +99,14 @@ struct CapsuleRepositoryView: View {
                             exitShareSelection()
                         },
                         onRequestExternalDelete: { album in
-                            deleteToken = DeleteAlbumToken(album: album)
+                            requestExternalDelete(album)
                         },
+                        onRequestRename: beginRename,
+                        onRequestDownload: download,
+                        onOpenPendingShare: { item in
+                            pendingReviewToken = PendingReviewToken(item: item)
+                        },
+                        onRefresh: refreshRepository,
                         onMaxLimitReached: { message in
                             maxLimitMessage = message
                             showMaxLimitAlert = true
@@ -81,6 +118,13 @@ struct CapsuleRepositoryView: View {
                 if indexingQueue.isIndexing {
                     IndexingIndicator()
                         .padding()
+                }
+                if isSyncingStoryLights {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Updating shared Story Lights…").font(.footnote)
+                    }
+                    .padding(.bottom, 8)
                 }
 
                 // Smart Search Bar
@@ -115,7 +159,20 @@ struct CapsuleRepositoryView: View {
                 )
                 .transition(.opacity)
             }
+
+
+            if isDownloadingStoryLight {
+                StoryLightLoadingOverlay(
+                    title: "Downloading Story Light",
+                    subtitle: "Saving photos to your iPhone library"
+                )
+                .transition(.opacity)
+            }
         }
+    }
+
+    private var repositoryWithLifecycle: some View {
+        repositoryContent
         .animation(.easeInOut(duration: 0.25), value: isShareSelectionMode)
         .animation(.easeInOut(duration: 0.3), value: showShareHint)
         .simultaneousGesture(
@@ -125,10 +182,14 @@ struct CapsuleRepositoryView: View {
             including: .gesture
         )
         .onAppear {
+            UserManager.shared.ensureDefaultAlbumsForCurrentUser()
             loadAlbums()
             maybeShowShareHint()
         }
         .onDisappear { searchTask?.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshRepository() } }
+        }
         .onChange(of: searchText) { _, newValue in
             scheduleSearch(for: newValue)
         }
@@ -141,19 +202,38 @@ struct CapsuleRepositoryView: View {
         .onReceive(NotificationCenter.default.publisher(for: .storyLightRepositoryDidChange)) { _ in
             loadAlbums()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .localDataDidReset)) { _ in
+            pendingShares = []
+            searchResults = []
+            searchText = ""
+            isSearching = false
+            shareToken = nil
+            deleteToken = nil
+            renameToken = nil
+            pendingReviewToken = nil
+            exitShareSelection()
+            loadAlbums()
+        }
+        .task(id: repositoryIdentityKey) {
+            await observeRepository()
+        }
+    }
+
+    private var repositoryAlerts: some View {
+        repositoryWithLifecycle
         .alert("Story Light Limit Reached", isPresented: $showMaxLimitAlert) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(maxLimitMessage)
         }
-        .alert("Delete External Story Light?", isPresented: Binding(
+        .alert("Delete Story Light for Everyone?", isPresented: Binding(
             get: { deleteToken != nil },
             set: { if !$0 { deleteToken = nil } }
         )) {
             Button("Cancel", role: .cancel) { deleteToken = nil }
-            Button("Delete", role: .destructive) { deleteSelectedExternalStoryLight() }
+            Button("Delete", role: .destructive) { deleteSelectedOwnedStoryLight() }
         } message: {
-            Text("This removes \(deleteToken?.album.name ?? "the external Story Light") and all of its photos from this device. Your own Story Light 1 and Story Light 2 are not affected.")
+            Text("This deletes \(deleteToken?.album.name ?? "this Story Light") and its photos for you and everyone you shared it with. The empty Story Light slot will remain available.")
         }
         .alert("Couldn’t Delete Story Light", isPresented: Binding(
             get: { deletionError != nil },
@@ -163,9 +243,49 @@ struct CapsuleRepositoryView: View {
         } message: {
             Text(deletionError ?? "Please try again.")
         }
+    }
+
+    private var repositoryPresentation: some View {
+        repositoryAlerts
+        .alert("Rename Story Light", isPresented: Binding(
+            get: { renameToken != nil },
+            set: { if !$0 { renameToken = nil } }
+        )) {
+            TextField("Folder name", text: $renameText)
+            Button("Cancel", role: .cancel) { renameToken = nil }
+            Button("Rename") { renameSelectedAlbum() }
+                .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("Choose a name for this Story Light folder.")
+        }
+        .alert("Story Light", isPresented: Binding(
+            get: { folderActionError != nil },
+            set: { if !$0 { folderActionError = nil } }
+        )) {
+            Button("OK", role: .cancel) { folderActionError = nil }
+        } message: {
+            Text(folderActionError ?? "Please try again.")
+        }
+        .alert("Download Complete", isPresented: Binding(
+            get: { folderActionSuccess != nil },
+            set: { if !$0 { folderActionSuccess = nil } }
+        )) {
+            Button("OK", role: .cancel) { folderActionSuccess = nil }
+        } message: {
+            Text(folderActionSuccess ?? "Photos were saved to your library.")
+        }
         .sheet(item: $shareToken, onDismiss: { exitShareSelection() }) { token in
             PickRecipientView(album: token.album)
                 .environmentObject(AuthManager.shared)
+        }
+        .sheet(item: $pendingReviewToken) { token in
+            InboxView(initialShareId: token.item.shareId, onInboxChanged: {
+                Task { await refreshRepository() }
+            })
+            .environmentObject(auth)
+        }
+        .sheet(isPresented: $showIdentitySetup) {
+            IdentitySetupView().environmentObject(auth)
         }
     }
 
@@ -211,7 +331,7 @@ struct CapsuleRepositoryView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.blue)
 
-            Text("Long-press Story Light 1 or 2 to share. Long-press an External Story Light to delete it.")
+            Text("Long-press a Story Light to share, download, rename, or delete it when allowed.")
                 .font(.caption.weight(.medium))
                 .foregroundColor(Color(white: 0.3))
                 .fixedSize(horizontal: false, vertical: true)
@@ -239,6 +359,35 @@ struct CapsuleRepositoryView: View {
         )
     }
 
+    private var verificationBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.shield")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+            Text(auth.isPhoneVerified ? "Finish sharing setup" : "Verify to share and receive")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white)
+            Spacer()
+            Button(auth.isPhoneVerified ? "Set up" : "Verify") {
+                showIdentitySetup = true
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .foregroundStyle(.blue)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.06, green: 0.25, blue: 0.56), .indigo],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+    }
+
     private func maybeShowShareHint() {
         guard !hasSeenShareHint, !albums.isEmpty else { return }
         showShareHint = true
@@ -259,6 +408,17 @@ struct CapsuleRepositoryView: View {
         selectedForShare = [objectID]
     }
 
+    private func requestShareSelection(for objectID: NSManagedObjectID) {
+        guard let album = albums.first(where: { $0.objectID == objectID }),
+              folderActionsAreAvailable(for: album) else { return }
+        enterShareSelection(selecting: objectID)
+    }
+
+    private func requestExternalDelete(_ album: AlbumEntity) {
+        guard !album.isExternalStoryLight, folderActionsAreAvailable(for: album) else { return }
+        deleteToken = DeleteAlbumToken(album: album)
+    }
+
     private func exitShareSelection() {
         isShareSelectionMode = false
         selectedForShare = []
@@ -277,29 +437,130 @@ struct CapsuleRepositoryView: View {
     private func shareSelectedCapsule() {
         guard let objectID = selectedForShare.first,
               let album = albums.first(where: { $0.objectID == objectID }),
-              !album.isExternalStoryLight else { return }
+              !album.isExternalStoryLight,
+              folderActionsAreAvailable(for: album) else { return }
         shareToken = ShareAlbumToken(album: album)
     }
 
-    private func deleteSelectedExternalStoryLight() {
-        guard let album = deleteToken?.album else { return }
+    private func deleteSelectedOwnedStoryLight() {
+        guard let album = deleteToken?.album,
+              !album.isExternalStoryLight,
+              let albumID = album.id?.uuidString.lowercased(),
+              folderActionsAreAvailable(for: album) else {
+            deleteToken = nil
+            return
+        }
         isDeletingStoryLight = true
-        AlbumManager.shared.deleteExternalStoryLight(album) { success, error in
+        Task { @MainActor in
+            do {
+                if auth.hasDurableIdentity {
+                    try await CapsuleShareService.shared.deleteOwnedStoryLight(albumID)
+                }
+                AlbumManager.shared.removeOwnedStoryLightAfterServerDeletion(album) { success, error in
+                    if success { loadAlbums() }
+                    else { deletionError = error ?? "The Story Light could not be removed from this device." }
+                }
+            } catch {
+                deletionError = error.localizedDescription
+            }
+            isDeletingStoryLight = false
+            deleteToken = nil
+        }
+    }
+
+    private func loadAlbums() {
+        guard let user = UserManager.shared.getCurrentUser() else {
+            albums = []
+            return
+        }
+        albums = AlbumManager.shared.getAlbums(for: user)
+    }
+
+    private var repositoryIdentityKey: String {
+        "\(auth.uid ?? "anonymous")|\(profile.username ?? "no-profile")|\(auth.isPhoneVerified)"
+    }
+
+    @MainActor
+    private func refreshRepository() async {
+        UserManager.shared.ensureDefaultAlbumsForCurrentUser()
+        UserManager.shared.viewContext.processPendingChanges()
+        loadAlbums()
+        NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: nil)
+
+        guard auth.hasDurableIdentity, profile.hasUsername else {
+            pendingShares = []
+            return
+        }
+        do {
+            pendingShares = try await CapsuleShareService.shared.inbox()
+        } catch {
+            // Local folders and previews still refresh while offline. The Inbox
+            // remains the source of truth and will be retried on the next pull.
+        }
+        isSyncingStoryLights = true
+        defer { isSyncingStoryLights = false }
+        for album in albums where album.commentThreadID != nil {
+            try? await LiveStoryLightService.shared.sync(album)
+        }
+        loadAlbums()
+    }
+
+    @MainActor
+    private func observeRepository() async {
+        await refreshRepository()
+        // Refreshes stay serial so slow connections cannot pile up requests.
+        while !Task.isCancelled {
+            do { try await Task.sleep(nanoseconds: 45_000_000_000) }
+            catch { break }
+            if scenePhase == .active { await refreshRepository() }
+        }
+    }
+
+    private func beginRename(_ album: AlbumEntity) {
+        guard folderActionsAreAvailable(for: album) else { return }
+        renameText = album.name ?? ""
+        renameToken = RenameAlbumToken(album: album)
+    }
+
+    private func renameSelectedAlbum() {
+        guard let album = renameToken?.album,
+              folderActionsAreAvailable(for: album) else {
+            renameToken = nil
+            return
+        }
+        AlbumManager.shared.renameAlbum(album, to: renameText) { success, error in
             DispatchQueue.main.async {
-                isDeletingStoryLight = false
-                deleteToken = nil
+                renameToken = nil
                 if success {
                     loadAlbums()
                 } else {
-                    deletionError = error ?? "The external Story Light could not be deleted."
+                    folderActionError = error ?? "The Story Light could not be renamed."
                 }
             }
         }
     }
 
-    private func loadAlbums() {
-        guard let user = UserManager.shared.getCurrentUser() else { return }
-        albums = AlbumManager.shared.getAlbums(for: user)
+    private func download(_ album: AlbumEntity) {
+        guard !isDownloadingStoryLight,
+              folderActionsAreAvailable(for: album) else { return }
+        isDownloadingStoryLight = true
+        Task { @MainActor in
+            defer { isDownloadingStoryLight = false }
+            do {
+                let count = try await PhotoLibraryExporter.export(album)
+                folderActionSuccess = "Saved \(count) photo\(count == 1 ? "" : "s") from \(album.name ?? "this Story Light") to Photos."
+            } catch {
+                folderActionError = error.localizedDescription
+            }
+        }
+    }
+
+    private func folderActionsAreAvailable(for album: AlbumEntity) -> Bool {
+        guard !IndexingQueue.shared.isIndexing(album) else {
+            folderActionError = "This Story Light is still finishing photo indexing. Its actions will be available again in a moment."
+            return false
+        }
+        return true
     }
 
     private func performSearch() {
@@ -369,22 +630,34 @@ struct CapsuleRepositoryView: View {
 }
 
 struct AlbumsGridView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showStorageInfo = false
     let albums: [AlbumEntity]
+    var pendingShares: [InboxItem] = []
     var isShareSelectionMode: Bool = false
     var selectedForShare: Set<NSManagedObjectID> = []
     var onEnterShareSelection: ((NSManagedObjectID) -> Void)? = nil
     var onToggleShareSelection: ((NSManagedObjectID) -> Void)? = nil
     var onBackgroundTap: (() -> Void)? = nil
     var onRequestExternalDelete: ((AlbumEntity) -> Void)? = nil
+    var onRequestRename: ((AlbumEntity) -> Void)? = nil
+    var onRequestDownload: ((AlbumEntity) -> Void)? = nil
+    var onOpenPendingShare: ((InboxItem) -> Void)? = nil
+    var onRefresh: (() async -> Void)? = nil
     let onMaxLimitReached: (String) -> Void
+
+    private var ownedAlbums: [AlbumEntity] { albums.filter { !$0.isExternalStoryLight } }
+    private var externalAlbums: [AlbumEntity] { albums.filter(\.isExternalStoryLight) }
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [
-                GridItem(.flexible(), spacing: 16),
-                GridItem(.flexible(), spacing: 16)
+                GridItem(.adaptive(
+                    minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 160,
+                    maximum: 280
+                ), spacing: 16)
             ], spacing: 16) {
-                ForEach(albums, id: \.id) { album in
+                ForEach(ownedAlbums, id: \.id) { album in
                     AlbumCard(
                         album: album,
                         isShareSelectionMode: isShareSelectionMode,
@@ -392,12 +665,50 @@ struct AlbumsGridView: View {
                         onEnterShareSelection: { onEnterShareSelection?(album.objectID) },
                         onToggleShareSelection: { onToggleShareSelection?(album.objectID) },
                         onRequestExternalDelete: { onRequestExternalDelete?(album) },
+                        onRequestRename: { onRequestRename?(album) },
+                        onRequestDownload: { onRequestDownload?(album) },
+                        onMaxLimitReached: onMaxLimitReached
+                    )
+                }
+
+                ForEach(pendingShares) { item in
+                    PendingStoryLightCard(item: item) {
+                        onOpenPendingShare?(item)
+                    }
+                }
+
+                ForEach(externalAlbums, id: \.id) { album in
+                    AlbumCard(
+                        album: album,
+                        isShareSelectionMode: isShareSelectionMode,
+                        isSelectedForShare: selectedForShare.contains(album.objectID),
+                        onEnterShareSelection: { onEnterShareSelection?(album.objectID) },
+                        onToggleShareSelection: { onToggleShareSelection?(album.objectID) },
+                        onRequestExternalDelete: { onRequestExternalDelete?(album) },
+                        onRequestRename: { onRequestRename?(album) },
+                        onRequestDownload: { onRequestDownload?(album) },
                         onMaxLimitReached: onMaxLimitReached
                     )
                 }
             }
             .padding()
-            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                showStorageInfo = true
+            } label: {
+                Image(systemName: "info.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.indigo)
+                    .frame(width: 44, height: 44)
+                    .background(Color.indigo.opacity(0.10), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Photo storage information")
+            .accessibilityHint("Explains how to keep a copy of Story Light photos")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Tapping empty space (anywhere not on a capsule) exits share-selection mode.
@@ -406,6 +717,80 @@ struct AlbumsGridView: View {
         .onTapGesture {
             onBackgroundTap?()
         }
+        .refreshable {
+            await onRefresh?()
+        }
+        .alert("Keeping a Copy of Your Photos", isPresented: $showStorageInfo) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("To keep a copy of your photos, download them to Photos. Photos stored in Lumistora are deleted if you delete your account or the app. Downloads from shared Story Lights depend on the sender’s permission.")
+        }
+    }
+}
+
+private struct PendingStoryLightCard: View {
+    let item: InboxItem
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 12) {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.purple.opacity(0.17), Color.blue.opacity(0.09)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(height: 150)
+                    .overlay {
+                        VStack(spacing: 9) {
+                            Image(systemName: "shippingbox.fill")
+                                .font(.system(size: 39, weight: .semibold))
+                                .foregroundStyle(.purple)
+                            Text("Pending…")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.purple)
+                        }
+                    }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(StoryLightNaming.externalBaseName(
+                        senderName: nil,
+                        senderUsername: item.senderUsername
+                    ))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(3)
+
+                    Label("Pending…", systemImage: "clock.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.orange.opacity(0.12), in: Capsule())
+
+                    Text("\(item.itemCount ?? 0) photo\((item.itemCount ?? 0) == 1 ? "" : "s") · Tap to review")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    StoryLightDownloadBadge(allowsDownloads: item.allowsDownloads == true)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(red: 0.94, green: 0.94, blue: 0.96))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pending Story Light from \(item.senderUsername ?? "someone")")
+        .accessibilityHint("Opens the same review and approval flow as Inbox")
     }
 }
 
@@ -416,11 +801,12 @@ struct AlbumCard: View {
     var onEnterShareSelection: (() -> Void)? = nil
     var onToggleShareSelection: (() -> Void)? = nil
     var onRequestExternalDelete: (() -> Void)? = nil
+    var onRequestRename: (() -> Void)? = nil
+    var onRequestDownload: (() -> Void)? = nil
     let onMaxLimitReached: (String) -> Void
     @StateObject private var indexingQueue = IndexingQueue.shared
     @State private var images: [ImageEntity] = []
     @State private var showingImages = false
-    @State private var suppressNextTapFromLongPress = false
 
     var imageCount: Int {
         AlbumManager.shared.getImageCount(for: album)
@@ -430,12 +816,12 @@ struct AlbumCard: View {
         Int(album.maxImages)
     }
 
+    private var folderIsIndexing: Bool {
+        indexingQueue.isIndexing(album)
+    }
+
     var body: some View {
         Button(action: {
-            if suppressNextTapFromLongPress {
-                suppressNextTapFromLongPress = false
-                return
-            }
             if isShareSelectionMode {
                 if !album.isExternalStoryLight {
                     onToggleShareSelection?()
@@ -478,7 +864,7 @@ struct AlbumCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(album.name ?? "Unknown Story Light")
                         .font(album.isExternalStoryLight ? .subheadline.weight(.semibold) : .headline)
-                        .foregroundColor(.gray)
+                        .foregroundColor(.primary)
                         .lineLimit(album.isExternalStoryLight ? 3 : 1)
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: true)
@@ -490,6 +876,7 @@ struct AlbumCard: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .background(Color.purple.opacity(0.11), in: Capsule())
+                        StoryLightDownloadBadge(allowsDownloads: album.canDownloadPhotos)
                     }
 
                     Text(album.isExternalStoryLight
@@ -521,6 +908,7 @@ struct AlbumCard: View {
                 }
             }
             .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color(red: 0.94, green: 0.94, blue: 0.96)) // light gray capsule background
@@ -542,24 +930,61 @@ struct AlbumCard: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if folderIsIndexing {
+                    Label("Indexing… Actions paused", systemImage: "sparkles")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.indigo.opacity(0.94), in: Capsule())
+                        .padding(10)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
             .shadow(color: Color.black.opacity(0.04), radius: 8, y: 4)
         }
         .buttonStyle(PlainButtonStyle())
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45)
-                .onEnded { _ in
-                    guard !isShareSelectionMode else { return }
-                    suppressNextTapFromLongPress = true
-                    if album.isExternalStoryLight {
-                        onRequestExternalDelete?()
-                    } else {
+        .contextMenu {
+            if folderIsIndexing {
+                Button { } label: {
+                    Label("Indexing… Actions available soon", systemImage: "hourglass")
+                }
+                .disabled(true)
+            } else {
+                if !album.isExternalStoryLight {
+                    Button {
                         onEnterShareSelection?()
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        suppressNextTapFromLongPress = false
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up")
                     }
                 }
-        )
+
+                if album.canDownloadPhotos {
+                    Button {
+                        onRequestDownload?()
+                    } label: {
+                        Label("Download to Photos", systemImage: "square.and.arrow.down")
+                    }
+                } else {
+                    Label("Downloads disabled · Comments allowed", systemImage: "lock")
+                }
+
+                Button {
+                    onRequestRename?()
+                } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+
+                if !album.isExternalStoryLight {
+                    Divider()
+                    Button(role: .destructive) { onRequestExternalDelete?() } label: {
+                        Label("Delete Story Light", systemImage: "trash")
+                    }
+                }
+
+            }
+        }
         .animation(.easeInOut(duration: 0.2), value: isShareSelectionMode)
         .animation(.easeInOut(duration: 0.2), value: isSelectedForShare)
         .onAppear {
@@ -679,6 +1104,7 @@ private struct CapsuleImagePagerView: View {
     var onAlbumImagesChanged: () -> Void
     var onDismiss: () -> Void
 
+    @StateObject private var indexingQueue = IndexingQueue.shared
     @State private var images: [ImageEntity] = []
     @State private var selection: NSManagedObjectID?
     @State private var didSetInitialSelection = false
@@ -708,6 +1134,7 @@ private struct CapsuleImagePagerView: View {
                         ImageDetailView(
                             image: img,
                             dismissAfterDelete: false,
+                            allowsDestructiveActions: !indexingQueue.isIndexing(album),
                             onZoomStateChanged: { isZoomed in
                                 if isZoomed {
                                     zoomedImageIDs.insert(img.objectID)
@@ -730,6 +1157,17 @@ private struct CapsuleImagePagerView: View {
             }
         }
         .background(Color.black)
+        .overlay(alignment: .top) {
+            if indexingQueue.isIndexing(album) {
+                Label("Indexing photo… Editing is paused", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.indigo.opacity(0.92), in: Capsule())
+                    .padding(.top, 12)
+            }
+        }
         .onAppear {
             reloadImages()
             hasLoadedImages = true
@@ -795,6 +1233,11 @@ struct AlbumImagesView: View {
     @State private var bulkDeleteError: String?
     @State private var isShowingGalleryImport = false
     @State private var showingShare = false
+    @State private var commentDestination: StoryLightCommentDestination?
+
+    private var folderIsIndexing: Bool {
+        indexingQueue.isIndexing(album)
+    }
 
     var body: some View {
         NavigationView {
@@ -839,7 +1282,9 @@ struct AlbumImagesView: View {
                                     }
                                 },
                                 onLongPressEnterMultiSelect: {
-                                    enterMultiSelect(selecting: image.objectID)
+                                    if !folderIsIndexing && !album.isExternalStoryLight {
+                                        enterMultiSelect(selecting: image.objectID)
+                                    }
                                 },
                                 onDelete: {
                                     loadImages()
@@ -850,9 +1295,36 @@ struct AlbumImagesView: View {
                     .padding()
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if folderIsIndexing {
+                    indexingPausedBanner
+                } else if album.isExternalStoryLight {
+                    VStack(alignment: .leading, spacing: 5) {
+                        StoryLightDownloadBadge(allowsDownloads: album.canDownloadPhotos)
+                        Text(album.canDownloadPhotos
+                             ? "You can save these photos using Download to Photos in the Story Light’s menu."
+                             : "The sender hasn’t allowed downloads. You can view these photos in Lumistora.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.bar)
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if album.isProtectedStoryLight && !isMultiSelectMode {
-                    importPhotoAction
+                if !isMultiSelectMode {
+                    VStack(spacing: 0) {
+                        StoryLightFolderComments(
+                            album: album, images: images,
+                            isVisible: commentDestination == nil && pagerToken == nil && !showingShare && !isShowingGalleryImport
+                        ) { comment in
+                            commentDestination = StoryLightCommentDestination(comment: comment)
+                        }
+                        if album.isProtectedStoryLight { importPhotoAction }
+                    }
+                    .background(.bar)
                 }
             }
             .navigationTitle(isMultiSelectMode ? "Select Photos" : (album.name ?? "Album"))
@@ -863,7 +1335,7 @@ struct AlbumImagesView: View {
                         Button("Cancel") {
                             exitMultiSelectMode()
                         }
-                    } else if !images.isEmpty {
+                    } else if !images.isEmpty && !album.isExternalStoryLight {
                         Button(action: {
                             showDeleteAllConfirmation = true
                         }) {
@@ -873,7 +1345,7 @@ struct AlbumImagesView: View {
                             }
                             .foregroundColor(.red)
                         }
-                        .disabled(isDeletingAll)
+                        .disabled(isDeletingAll || folderIsIndexing)
                     }
                 }
 
@@ -885,7 +1357,7 @@ struct AlbumImagesView: View {
                         } label: {
                             Text(deletionSelection.isEmpty ? "Delete" : "Delete (\(deletionSelection.count))")
                         }
-                        .disabled(deletionSelection.isEmpty || isBulkDeleting)
+                        .disabled(deletionSelection.isEmpty || isBulkDeleting || folderIsIndexing)
                     } else {
                         if !images.isEmpty && !album.isReadOnly {
                             Button {
@@ -894,6 +1366,7 @@ struct AlbumImagesView: View {
                                 Image(systemName: "square.and.arrow.up")
                             }
                             .accessibilityLabel("Share this capsule")
+                            .disabled(folderIsIndexing)
                         }
 
                         Button("Done") {
@@ -960,6 +1433,14 @@ struct AlbumImagesView: View {
                 PickRecipientView(album: album)
                     .environmentObject(AuthManager.shared)
             }
+            .sheet(item: $commentDestination) { destination in
+                PhotoCommentsView(
+                    album: album,
+                    image: images.first { $0.commentPhotoID == destination.comment.imageId },
+                    imageId: destination.comment.imageId,
+                    focusCommentId: destination.comment.id
+                )
+            }
             .overlay {
                 if isDeletingAll || isBulkDeleting {
                     ZStack {
@@ -974,6 +1455,7 @@ struct AlbumImagesView: View {
     }
 
     private func enterMultiSelect(selecting objectID: NSManagedObjectID) {
+        guard !folderIsIndexing else { return }
         isMultiSelectMode = true
         deletionSelection = [objectID]
     }
@@ -992,6 +1474,7 @@ struct AlbumImagesView: View {
     }
 
     private func deleteSelectedImages() {
+        guard !folderIsIndexing else { return }
         let toDelete = images.filter { deletionSelection.contains($0.objectID) }
         guard !toDelete.isEmpty else { return }
         isBulkDeleting = true
@@ -1016,32 +1499,74 @@ struct AlbumImagesView: View {
         images.count < Int(album.maxImages)
     }
 
+    private var indexingPausedBanner: some View {
+        HStack(spacing: 9) {
+            StoryLightLoadingIndicator(size: 22, tint: .white)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Finishing photo indexing")
+                    .font(.caption.weight(.semibold))
+                Text("Folder actions are paused for a moment.")
+                    .font(.caption2)
+                    .opacity(0.9)
+            }
+            Spacer()
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.indigo.opacity(0.95))
+    }
+
     private var importPhotoAction: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                importPhotoButton
+                importPhotoCount
+            }
+            VStack(spacing: 4) {
+                importPhotoButton
+                importPhotoCount
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private var importPhotoCount: some View {
+        Text("\(images.count) / \(Int(album.maxImages)) photos")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+    }
+
+    private var importPhotoButton: some View {
         Button {
             isShowingGalleryImport = true
         } label: {
             Label(
                 canImportPhoto
-                    ? "Import from Photos (\(images.count) / \(Int(album.maxImages)))"
-                    : "Story Light Full (\(images.count) / \(Int(album.maxImages)))",
+                    ? "Import photos"
+                    : "Story Light full",
                 systemImage: canImportPhoto ? "photo.badge.plus" : "tray.full.fill"
             )
             .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
+            .padding(.vertical, 4)
         }
         .buttonStyle(.borderedProminent)
+        .controlSize(.regular)
+        .buttonBorderShape(.capsule)
+        .frame(minHeight: 44)
         .tint(canImportPhoto ? .blue : .gray)
         .disabled(!canImportPhoto)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
         .accessibilityLabel(canImportPhoto
                             ? "Import one photo into \(album.name ?? "this Story Light")"
                             : "\(album.name ?? "This Story Light") is full")
     }
 
     private func deleteAllImages() {
+        guard !folderIsIndexing else { return }
         isDeletingAll = true
 
         AlbumManager.shared.deleteAllImages(from: album) { success, error in
@@ -1525,6 +2050,7 @@ struct ImageDetailView: View {
     let image: ImageEntity
     /// When embedded in the capsule swipe pager, deleting should refresh the pager instead of dismissing the sheet.
     var dismissAfterDelete: Bool = true
+    var allowsDestructiveActions: Bool = true
     var onZoomStateChanged: ((Bool) -> Void)? = nil
     /// Capsule pager only: -1 = older photo, +1 = newer photo (`AlbumManager.getImages` order).
     var onRequestAdjacentPage: ((Int) -> Void)? = nil
@@ -1534,6 +2060,7 @@ struct ImageDetailView: View {
     @State private var deleteError: String?
     @State private var showAITagsSheet = false
     @State private var showExploreProducts = false
+    @State private var showPhotoComments = false
     /// When true, shows gradient + chips on the photo; when false, photo is unobstructed (tags still in sheet).
     @State private var showLabelsOnPhoto = true
     @State private var selectedTagOverlay: ImageTagFocusOverlayData?
@@ -2024,10 +2551,7 @@ struct ImageDetailView: View {
     }
 
     private var canExploreProducts: Bool {
-        image.isIndexed
-            || !((image.labels as? Set<LabelEntity>) ?? []).isEmpty
-            || !((image.brands as? Set<BrandEntity>) ?? []).isEmpty
-            || !((image.objects as? Set<ObjectEntity>) ?? []).isEmpty
+        image.album?.canDownloadPhotos == true && image.filePath != nil
     }
 
     private func isLocationLike(_ text: String) -> Bool {
@@ -2310,6 +2834,20 @@ struct ImageDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .safeAreaInset(edge: .bottom) {
+                if image.album != nil {
+                    Button {
+                        showPhotoComments = true
+                    } label: {
+                        Label("Photo comments", systemImage: "bubble.left.and.bubble.right")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.bottom, 8)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") {
@@ -2348,13 +2886,18 @@ struct ImageDetailView: View {
                             .labelStyle(.iconOnly)
                             .accessibilityLabel("Open AI tags")
                         }
-                        Button(role: .destructive) {
-                            showDeleteConfirmation = true
-                        } label: {
-                            Image(systemName: "trash")
+                        if image.album?.isExternalStoryLight != true {
+                            Button(role: .destructive) {
+                                showDeleteConfirmation = true
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .foregroundStyle(.red.opacity(0.9))
+                            .disabled(isDeleting || !allowsDestructiveActions)
+                            .accessibilityHint(allowsDestructiveActions
+                                               ? "Deletes this image"
+                                               : "Available after photo indexing finishes")
                         }
-                        .foregroundStyle(.red.opacity(0.9))
-                        .disabled(isDeleting)
                     }
                 }
             }
@@ -2363,6 +2906,11 @@ struct ImageDetailView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(28)
+            }
+            .sheet(isPresented: $showPhotoComments) {
+                if let album = image.album {
+                    PhotoCommentsView(album: album, image: image, imageId: image.commentPhotoID)
+                }
             }
             .sheet(isPresented: $showAITagsSheet) {
                 ImageDetailAITagsSheet(
@@ -2410,6 +2958,7 @@ struct ImageDetailView: View {
     }
 
     private func deleteImage() {
+        guard allowsDestructiveActions else { return }
         isDeleting = true
 
         AlbumManager.shared.deleteImage(image) { success, error in

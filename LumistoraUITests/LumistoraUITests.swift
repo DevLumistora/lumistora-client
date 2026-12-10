@@ -59,6 +59,47 @@ final class LumistoraUITests: XCTestCase {
     }
 
     @MainActor
+    func testStoryLightStorageInfoOpensOnDemand() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let info = app.buttons["Photo storage information"]
+        XCTAssertTrue(info.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.alerts["Keeping a Copy of Your Photos"].exists)
+        info.tap()
+        XCTAssertTrue(app.alerts["Keeping a Copy of Your Photos"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertFalse(app.alerts["Keeping a Copy of Your Photos"].exists)
+    }
+
+    @MainActor
+    func testCaptureSavesIntoExistingStoryLight() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let firstFolder = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "Story Light 1")
+        ).firstMatch
+        XCTAssertTrue(firstFolder.waitForExistence(timeout: 8))
+        let countText = firstFolder.label.components(separatedBy: " / 10 images").first ?? ""
+        let previousCount = Int(countText.components(separatedBy: ", ").last ?? "") ?? 0
+
+        let capture = app.buttons["Capture"]
+        XCTAssertTrue(capture.waitForExistence(timeout: 8))
+        capture.tap()
+        let shutter = app.buttons["Take photo"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 8))
+        shutter.tap()
+        let save = app.buttons["Save photo"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        save.tap()
+        let expected = "\(previousCount + 1) / 10 images"
+        XCTAssertTrue(app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", expected)
+        ).firstMatch.waitForExistence(timeout: 15))
+    }
+
+    @MainActor
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {

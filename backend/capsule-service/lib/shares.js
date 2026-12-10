@@ -24,6 +24,7 @@ const { Errors } = require("./errors");
 const tickets = require("./tickets");
 const profile = require("./profile");
 const v = require("./validation");
+const comments = require("./comments");
 
 const SCHEMA_VERSION = 2;
 const SHARES = "shares";
@@ -55,6 +56,8 @@ async function createShare(req, res) {
   const ttlHours = v.optionalTtlHours(body.ttlHours);
   const label = v.optionalLabel(body.label, "label");
   const itemCount = v.optionalItemCount(body.itemCount);
+  const allowsDownloads = v.optionalAllowsDownloads(body.allowsDownloads);
+  const discussion = comments.sharingIdentity(body);
 
   const blobPath = blobPathFor(uid, shareId);
 
@@ -71,6 +74,12 @@ async function createShare(req, res) {
   if (!recipient) {
     await deleteBlobQuietly(blobPath);
     throw Errors.notFound("No Lumistora user with that username.");
+  }
+  if (recipient.deleted) {
+    await deleteBlobQuietly(blobPath);
+    throw Errors.gone(
+      "This Lumistora account was deleted and can no longer receive Story Lights."
+    );
   }
   if (recipient.uid === uid) {
     await deleteBlobQuietly(blobPath);
@@ -107,7 +116,7 @@ async function createShare(req, res) {
   const now = Date.now();
   const expiresAt = Timestamp.fromMillis(now + ttlHours * 3600 * 1000);
 
-  await docRef.create({
+  const shareData = {
     senderUid: uid,
     senderUsername,
     recipientUid: recipient.uid,
@@ -121,7 +130,39 @@ async function createShare(req, res) {
     expiresAt,
     label,
     itemCount,
+    allowsDownloads,
+    discussionId: discussion?.id || null,
     schemaVersion: SCHEMA_VERSION,
+  };
+  await db.runTransaction(async (tx) => {
+    const [existing, thread, sender, receiver] = await Promise.all([
+      tx.get(docRef),
+      discussion ? tx.get(comments.threadRef(discussion.id)) : Promise.resolve(null),
+      tx.get(db.collection("users").doc(uid)),
+      tx.get(db.collection("users").doc(recipient.uid)),
+    ]);
+    if (existing.exists) throw Errors.invalid("A share with this id already exists.");
+    if (!sender.exists || sender.data().deleting || !receiver.exists || receiver.data().deleting) throw Errors.gone();
+    let photoRevision = thread?.exists ? (thread.data().photoRevision || 0) : 0;
+    if (discussion && thread.exists) {
+      const currentPhotos = await tx.get(comments.threadRef(discussion.id).collection("photos"));
+      const included = new Set(discussion.imageIds);
+      if (currentPhotos.docs.some((photo) => !photo.data().deletedAt && !included.has(photo.id))) {
+        throw Errors.invalid("Story Light changed. Refresh it and share again.");
+      }
+      if (currentPhotos.docs.some((photo) => photo.data().deletedAt && included.has(photo.id))) {
+        throw Errors.invalid("A deleted photo is still in this Story Light. Refresh it and share again.");
+      }
+      const existingIds = new Set(currentPhotos.docs.map((photo) => photo.id));
+      if (discussion.imageIds.some((id) => !existingIds.has(id))) photoRevision += 1;
+      // Older clients may have added photos locally before live sync existed.
+      // Keep the authoritative count aligned with the encrypted snapshot.
+      tx.update(comments.threadRef(discussion.id), {
+        photoCount: discussion.imageIds.length, photoRevision,
+      });
+    }
+    comments.createDiscussion(tx, discussion, thread, shareId, uid, recipient.uid, expiresAt);
+    tx.create(docRef, { ...shareData, photoRevision });
   });
 
   res.status(201).json({
@@ -146,16 +187,24 @@ async function listInbox(req, res) {
     .get();
 
   const now = Date.now();
-  const items = snap.docs
+  const candidates = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((s) => s.status === "pending" && (!s.expiresAt || s.expiresAt.toMillis() > now))
-    .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))
+    .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+  const discussionIds = [...new Set(candidates.map((s) => s.discussionId).filter(Boolean))];
+  const threads = discussionIds.length
+    ? await db.getAll(...discussionIds.map((id) => comments.threadRef(id))) : [];
+  const deleted = new Set(threads.filter((doc) => !doc.exists || doc.data().deletedAt).map((doc) => doc.id));
+  const items = candidates
+    .filter((s) => !deleted.has(s.discussionId))
     .map((s) => ({
       shareId: s.id,
       senderUid: s.senderUid,
       senderUsername: s.senderUsername || null,
       label: s.label || null,
       itemCount: s.itemCount ?? null,
+      allowsDownloads: s.allowsDownloads === true,
+      discussionId: s.discussionId || null,
       sizeBytes: s.sizeBytes,
       createdAt: s.createdAt?.toDate().toISOString() ?? null,
       expiresAt: s.expiresAt?.toDate().toISOString() ?? null,
@@ -175,21 +224,19 @@ async function acceptShare(req, res) {
   const shareId = v.requireUuid(req.params.shareId, "shareId");
   const docRef = db.collection(SHARES).doc(shareId);
 
-  const snap = await docRef.get();
-  if (!snap.exists) throw Errors.notFound("Share not found.");
-  const share = snap.data();
-  if (share.recipientUid !== uid) throw Errors.forbidden();
-  if (share.status === "revoked") throw Errors.gone();
-  if (share.expiresAt && share.expiresAt.toMillis() < Date.now()) {
-    throw Errors.gone("This share has expired.");
-  }
-
-  // Shorten retention: purge the blob shortly after pickup.
-  const soon = Timestamp.fromMillis(Date.now() + 3600 * 1000);
-  await docRef.update({
-    status: "accepted",
-    acceptedAt: FieldValue.serverTimestamp(),
-    expiresAt: soon,
+  const share = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    if (!snap.exists) throw Errors.notFound("Share not found.");
+    const share = snap.data();
+    if (share.recipientUid !== uid) throw Errors.forbidden();
+    if (!["pending", "accepted"].includes(share.status)) throw Errors.gone();
+    if (share.expiresAt && share.expiresAt.toMillis() < Date.now()) throw Errors.gone("This share has expired.");
+    await comments.acceptDiscussion(tx, shareId, share);
+    tx.update(docRef, {
+      status: "accepted", acceptedAt: FieldValue.serverTimestamp(),
+      expiresAt: Timestamp.fromMillis(Date.now() + 3600 * 1000),
+    });
+    return share;
   });
 
   res.json({
@@ -204,6 +251,8 @@ async function acceptShare(req, res) {
     senderUsername: share.senderUsername || null,
     label: share.label || null,
     itemCount: share.itemCount ?? null,
+    allowsDownloads: share.allowsDownloads === true,
+    discussionId: share.discussionId || null,
   });
 }
 
@@ -222,6 +271,7 @@ async function declineShare(req, res) {
   const share = snap.data();
   if (share.recipientUid !== uid) throw Errors.forbidden();
 
+  await comments.revokeDiscussion(shareId);
   await deleteBlobQuietly(share.blobPath);
   await docRef.update({
     status: "declined",
@@ -286,6 +336,7 @@ async function revokeShare(req, res) {
     throw Errors.forbidden("Only the sender can revoke this share.");
   }
 
+  await comments.revokeDiscussion(shareId);
   await deleteBlobQuietly(snap.data().blobPath);
   await docRef.update({
     status: "revoked",

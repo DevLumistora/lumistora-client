@@ -21,6 +21,11 @@ struct CapsuleManifest: Codable {
     var senderUsername: String?
     var senderName: String?
     var images: [ManifestImage]
+    /// Missing permission on older shares is treated as read-only.
+    var allowsDownloads: Bool? = nil
+    var sourceAlbumId: String? = nil
+
+    var canDownload: Bool { allowsDownloads == true }
 }
 
 struct ManifestImage: Codable {
@@ -110,6 +115,9 @@ struct CreateShareRequest: Codable {
     let label: String?
     let itemCount: Int?
     let ttlHours: Int?
+    let allowsDownloads: Bool
+    let sourceAlbumId: String
+    let imageIds: [String]
 }
 
 struct CreateShareResponse: Codable {
@@ -132,6 +140,8 @@ struct InboxItem: Codable, Identifiable {
     let sizeBytes: Int
     let createdAt: String?
     let expiresAt: String?
+    var allowsDownloads: Bool? = nil
+    var discussionId: String? = nil
 
     var id: String { shareId }
 }
@@ -148,11 +158,43 @@ struct AcceptResponse: Codable {
     let senderUsername: String?
     let label: String?
     let itemCount: Int?
+    var allowsDownloads: Bool? = nil
+    var discussionId: String? = nil
 }
 
 struct ShareStatusResponse: Codable {
     let shareId: String
     let status: String
+}
+
+struct StoryLightStatusResponse: Codable {
+    let status: String
+}
+
+struct LiveMemberResponse: Decodable {
+    let members: [Member]
+    struct Member: Decodable {
+        let uid: String
+        let publicKey: String
+    }
+}
+
+struct LivePhotoListResponse: Decodable {
+    let items: [Item]
+    let nextCursor: String?
+    struct Item: Decodable {
+        let photoId: String
+        let deleted: Bool
+        let sizeBytes: Int?
+        let sha256: String?
+        let wrappedKey: WrappedKey?
+    }
+}
+
+struct LivePhotoRegistration: Encodable {
+    let sizeBytes: Int
+    let sha256: String
+    let wrappedKeys: [String: WrappedKey]
 }
 
 /// Structured error envelope returned by the service: `{ "error": { code, message } }`.

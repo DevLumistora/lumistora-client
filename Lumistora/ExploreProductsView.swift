@@ -1,317 +1,112 @@
+import ImageIO
 import SwiftUI
-import CoreData
+import UIKit
 
+/// Shares the complete stored photo to the Google app's Lens action.
 struct ExploreProductsView: View {
-    @StateObject private var viewModel: ExploreProductsViewModel
+    private let image: ImageEntity?
+    private let sourceImage: UIImage?
     @Environment(\.dismiss) private var dismiss
-    @State private var cardsAppeared = false
-    
+    @State private var sharedPhoto: LensPhoto?
+    @State private var temporaryPhotoURL: URL?
+    @State private var isPreparing = false
+    @State private var error: String?
+
     init(image: ImageEntity) {
-        _viewModel = StateObject(wrappedValue: ExploreProductsViewModel(image: image))
+        self.image = image
+        self.sourceImage = nil
     }
-    
+
+    init(image: UIImage) {
+        self.image = nil
+        self.sourceImage = image
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                ExploreProductsBackground()
-                    .ignoresSafeArea()
-                
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        headerBlock
-                        
-                        if viewModel.isLoading {
-                            loadingBlock
-                        } else if viewModel.queries.isEmpty {
-                            emptyBlock
-                        } else {
-                            queryCards
-                        }
-                        
-                        privacyFootnote
+            VStack(spacing: 22) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 54, weight: .light))
+                    .foregroundStyle(.cyan)
+                Text("Search this photo with Google Lens")
+                    .font(.title3.bold())
+                    .multilineTextAlignment(.center)
+                Text("Choose Google’s image search action from the share sheet. If it isn’t offered, save the photo to Photos and select it in Google Lens.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if isPreparing {
+                    ProgressView("Preparing photo…")
+                } else {
+                    Button { Task { await preparePhoto() } } label: {
+                        Label("Search with Google Lens", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 28)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
             }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("Explore Products")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .foregroundStyle(.white)
-                }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .sheet(item: $sharedPhoto, onDismiss: removeTemporaryPhoto) { item in
+                LensActivitySheet(url: item.url)
             }
-        }
-        .preferredColorScheme(.dark)
-        .task {
-            await viewModel.load()
-            withAnimation(.easeOut(duration: 0.45).delay(0.08)) {
-                cardsAppeared = true
+            .alert("Couldn’t Share Photo", isPresented: Binding(
+                get: { error != nil }, set: { if !$0 { error = nil } }
+            )) { Button("OK", role: .cancel) { error = nil } } message: {
+                Text(error ?? "Please try again.")
             }
         }
     }
-    
-    // MARK: - Sections
-    
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "bag.fill")
-                    .font(.title2)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color.cyan.opacity(0.95), Color.blue.opacity(0.85)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Text("Product ideas")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.white)
-            }
-            
-            Text(viewModel.subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
+
+    @MainActor
+    private func preparePhoto() async {
+        guard !isPreparing, let path = image?.filePath ?? (sourceImage == nil ? nil : "in-memory") else {
+            error = "This photo is no longer available."
+            return
         }
-        .padding(.bottom, 4)
-    }
-    
-    private var loadingBlock: some View {
-        HStack(spacing: 12) {
-            ProgressView()
-                .tint(.white)
-            Text("Generating suggestions…")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.white.opacity(0.8))
+        isPreparing = true
+        defer { isPreparing = false }
+        // Keep full-resolution bytes out of SwiftUI state and the main thread.
+        let inMemoryImage = sourceImage
+        let prepared = await Task.detached(priority: .userInitiated) { () -> URL? in
+            guard let data = inMemoryImage?.jpegData(compressionQuality: 0.9)
+                    ?? ImageStorageManager.shared.loadImageData(from: path),
+                  CGImageSourceCreateWithData(data as CFData, nil) != nil else { return nil }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("lumistora-lens-\(UUID().uuidString).jpg")
+            do { try data.write(to: url, options: .atomic); return url }
+            catch { return nil }
+        }.value
+        if let prepared {
+            temporaryPhotoURL = prepared
+            sharedPhoto = LensPhoto(url: prepared)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 24)
+        else { error = "The photo could not be prepared for Google Lens." }
     }
-    
-    private var emptyBlock: some View {
-        ContentUnavailableView(
-            "No suggestions yet",
-            systemImage: "sparkles",
-            description: Text("Index this photo with AI tags, then try again.")
-        )
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(.vertical, 20)
-    }
-    
-    private var queryCards: some View {
-        VStack(spacing: 14) {
-            ForEach(Array(viewModel.queries.enumerated()), id: \.element.id) { index, query in
-                ExploreProductQueryCard(query: query)
-                    .opacity(cardsAppeared ? 1 : 0)
-                    .offset(y: cardsAppeared ? 0 : 18)
-                    .animation(
-                        .spring(response: 0.48, dampingFraction: 0.82)
-                            .delay(Double(index) * 0.07),
-                        value: cardsAppeared
-                    )
-            }
-        }
-    }
-    
-    private var privacyFootnote: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "lock.shield.fill")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.55))
-            Text(viewModel.didUseRuleBasedFallback
-                ? "Queries are generated on your device from saved metadata. Images are not uploaded."
-                : "Brand names and tags (not photos) are sent to Google Gemini to generate queries. Images are never uploaded.")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.5))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, 8)
+
+    private func removeTemporaryPhoto() {
+        guard let url = temporaryPhotoURL else { return }
+        try? FileManager.default.removeItem(at: url)
+        temporaryPhotoURL = nil
     }
 }
 
-// MARK: - Card
-
-private struct ExploreProductQueryCard: View {
-    let query: GeneratedProductQuery
-    @State private var isShopPressed = false
-
-    private var confidenceColor: Color {
-        switch query.confidence {
-        case .high: return Color.green.opacity(0.9)
-        case .medium: return Color.yellow.opacity(0.95)
-        case .low: return Color.orange.opacity(0.9)
-        }
-    }
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                Text(query.text)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                confidenceBadge
-            }
-            
-            if !query.chips.isEmpty {
-                FlowLayoutChips(items: query.chips)
-            }
-
-            NavigationLink {
-                ShoppingResultsView(query: query.text)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "cart.fill")
-                        .font(.subheadline.weight(.semibold))
-                    Text("Shop This")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.blue.opacity(0.85), Color.purple.opacity(0.75)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.25), lineWidth: 1)
-                }
-                .scaleEffect(isShopPressed ? 0.97 : 1.0)
-                .animation(.easeInOut(duration: 0.12), value: isShopPressed)
-            }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in isShopPressed = true }
-                    .onEnded { _ in isShopPressed = false }
-            )
-        }
-        .padding(16)
-        .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.14),
-                            Color.white.opacity(0.05)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.35),
-                                    Color.white.opacity(0.12)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                }
-        }
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
-    }
-    
-    private var confidenceBadge: some View {
-        Text(query.confidence.rawValue)
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(.black.opacity(0.85))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(confidenceColor))
-    }
+private struct LensPhoto: Identifiable {
+    let id = UUID()
+    let url: URL
 }
 
-// MARK: - Background
+private struct LensActivitySheet: UIViewControllerRepresentable {
+    let url: URL
 
-private struct ExploreProductsBackground: View {
-    var body: some View {
-        LinearGradient(
-            colors: [
-                Color(red: 0.08, green: 0.09, blue: 0.14),
-                Color(red: 0.04, green: 0.05, blue: 0.1),
-                Color.black
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let item: Any = UIImage(contentsOfFile: url.path).map { $0 as Any } ?? url
+        return UIActivityViewController(activityItems: [item], applicationActivities: nil)
     }
-}
 
-// MARK: - Chips layout
-
-private struct FlowLayoutChips: View {
-    let items: [String]
-    
-    var body: some View {
-        ExploreProductsFlexibleChips(items: items) { chip in
-            Text(chip)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color.white.opacity(0.12))
-                )
-        }
-    }
-}
-
-/// Simple wrapping chip row without iOS 16+ Layout APIs dependency issues.
-private struct ExploreProductsFlexibleChips<Content: View>: View {
-    let items: [String]
-    let content: (String) -> Content
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { item in
-                        content(item)
-                    }
-                }
-            }
-        }
-    }
-    
-    private var rows: [[String]] {
-        var result: [[String]] = [[]]
-        var rowWidth: CGFloat = 0
-        let maxWidth: CGFloat = 320
-        let spacing: CGFloat = 8
-        let approxChip: CGFloat = 72
-        
-        for item in items {
-            if rowWidth + approxChip > maxWidth, !result[result.count - 1].isEmpty {
-                result.append([])
-                rowWidth = 0
-            }
-            result[result.count - 1].append(item)
-            rowWidth += approxChip + spacing
-        }
-        return result.filter { !$0.isEmpty }
-    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

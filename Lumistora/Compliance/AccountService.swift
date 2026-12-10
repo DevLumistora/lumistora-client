@@ -35,13 +35,10 @@ final class AccountService {
     func deleteAccount() async throws {
         guard let user = Auth.auth().currentUser else { throw AccountServiceError.notSignedIn }
 
-        // 1) Server-side erasure while still authenticated (best-effort, idempotent):
-        //    revokes outgoing shares + blobs, releases the username, deletes profile.
-        do {
-            let _: DeleteAccountResponse = try await BackendClient.shared.delete("v1/account")
-        } catch {
-            // Non-fatal — proceed with auth + local deletion regardless.
-        }
+        // 1) Complete server-side erasure while still authenticated. Do not
+        // delete Auth first: the server also installs the deleted-recipient
+        // tombstone that prevents future shares from targeting this account.
+        let _: DeleteAccountResponse = try await BackendClient.shared.delete("v1/account")
 
         // 2) Delete the Firebase auth account.
         do {

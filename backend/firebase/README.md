@@ -56,6 +56,16 @@ gcloud storage buckets update gs://lumistora-prod.firebasestorage.app \
   --project=lumistora-prod
 ```
 
+## Photo comments indexes and retention
+
+The comments release adds folder/photo pagination indexes, a grant lookup index,
+and a collection-group membership index to `firestore.indexes.json`. Deploy and
+wait for these indexes to become ready before deploying the comments API. Direct
+client access to discussions, memberships, comments, grants and post throttles
+remains denied. Enable TTL on `storyLightGrants.expiresAt` for pending/revoked
+invitations; accepted grants remove that field and remain durable. See
+[the comments design](../capsule-service/COMMENTS.md) for the data lifecycle.
+
 ## App Check enforcement
 
 In the Firebase console → App Check:

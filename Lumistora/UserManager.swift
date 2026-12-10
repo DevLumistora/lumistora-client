@@ -1,7 +1,7 @@
 import Foundation
 import CoreData
 
-class UserManager {
+class UserManager: ObservableObject {
     static let shared = UserManager()
 
     private let persistentContainer: NSPersistentContainer
@@ -66,6 +66,7 @@ class UserManager {
         album1.id = UUID()
         album1.name = StoryLightNaming.first
         album1.maxImages = user.maxImagesPerAlbum
+        album1.ownedSlot = 1
         album1.origin = "owned"
         album1.isReadOnly = false
         album1.user = user
@@ -74,6 +75,7 @@ class UserManager {
         album2.id = UUID()
         album2.name = StoryLightNaming.second
         album2.maxImages = user.maxImagesPerAlbum
+        album2.ownedSlot = 2
         album2.origin = "owned"
         album2.isReadOnly = false
         album2.user = user
@@ -94,7 +96,7 @@ class UserManager {
         @discardableResult
         func normalizeOwnedSlot(_ slot: Int) -> AlbumEntity {
             var candidates = originalAlbums.filter {
-                !$0.isExternalStoryLight && StoryLightNaming.ownedSlot(for: $0.name) == slot
+                !$0.isExternalStoryLight && $0.ownedStoryLightSlot == slot
             }
 
             if candidates.isEmpty {
@@ -121,10 +123,15 @@ class UserManager {
                 context.delete(duplicate)
             }
 
-            keeper.name = slot == 1 ? StoryLightNaming.first : StoryLightNaming.second
+            if !keeper.isUserRenamed
+                || (keeper.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                keeper.name = slot == 1 ? StoryLightNaming.first : StoryLightNaming.second
+            }
+            keeper.ownedSlot = Int16(slot)
             keeper.origin = "owned"
             keeper.isReadOnly = false
-            keeper.maxImages = user.maxImagesPerAlbum
+            let preservedCount = Int32((keeper.images as? Set<ImageEntity>)?.count ?? 0)
+            keeper.maxImages = max(user.maxImagesPerAlbum, preservedCount)
             keeper.user = user
             return keeper
         }
@@ -140,6 +147,13 @@ class UserManager {
         for album in externalAlbums.sorted(by: {
             ($0.receivedAt ?? .distantPast) < ($1.receivedAt ?? .distantPast)
         }) {
+            if album.isUserRenamed,
+               let currentName = album.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !currentName.isEmpty,
+               !usedNames.contains(currentName) {
+                usedNames.insert(currentName)
+                continue
+            }
             if StoryLightNaming.isUniqueExternalName(
                 album.name,
                 senderName: album.senderName,
@@ -171,12 +185,20 @@ class UserManager {
     /// capsules are retained.
     func bindFirebaseUser(uid: String, email: String?) {
         let context = persistentContainer.viewContext
+        let sourceUser = currentUser
 
         let byUID: NSFetchRequest<UserEntity> = UserEntity.fetchRequest()
         byUID.predicate = NSPredicate(format: "firebaseUID == %@", uid)
         if let existing = try? context.fetch(byUID).first {
+            if let sourceUser,
+               sourceUser.objectID != existing.objectID,
+               !sourceUser.isDeleted {
+                mergeLocalUser(sourceUser, into: existing, context: context)
+            }
+            if let email, !email.isEmpty { existing.email = email }
             currentUser = existing
             createDefaultAlbumsIfNeeded(for: existing, context: context)
+            notifyRepositoryChanged()
             return
         }
 
@@ -188,6 +210,7 @@ class UserManager {
             currentUser = legacy
             createDefaultAlbumsIfNeeded(for: legacy, context: context)
             try? context.save()
+            notifyRepositoryChanged()
             return
         }
 
@@ -200,6 +223,113 @@ class UserManager {
         createDefaultAlbums(for: newUser, context: context)
         currentUser = newUser
         try? context.save()
+        notifyRepositoryChanged()
+    }
+
+    /// Losslessly folds photos created under a temporary anonymous identity into
+    /// an existing verified account. This is the credential-already-in-use path
+    /// used when a returning phone number is verified on a fresh installation.
+    func mergeLocalUser(
+        _ source: UserEntity,
+        into destination: UserEntity,
+        context: NSManagedObjectContext
+    ) {
+        let sourceAlbums = Array(source.albums as? Set<AlbumEntity> ?? [])
+        let destinationAlbums = Array(destination.albums as? Set<AlbumEntity> ?? [])
+        var ownedTargets: [Int: AlbumEntity] = [:]
+        for album in destinationAlbums {
+            if let slot = album.ownedStoryLightSlot, ownedTargets[slot] == nil {
+                ownedTargets[slot] = album
+            }
+        }
+
+        func destinationOwnedAlbum(slot: Int) -> AlbumEntity {
+            if let existing = ownedTargets[slot] {
+                return existing
+            }
+            let album = AlbumEntity(context: context)
+            album.id = UUID()
+            album.name = slot == 1 ? StoryLightNaming.first : StoryLightNaming.second
+            album.maxImages = destination.maxImagesPerAlbum
+            album.ownedSlot = Int16(slot)
+            album.origin = "owned"
+            album.isReadOnly = false
+            album.user = destination
+            ownedTargets[slot] = album
+            return album
+        }
+
+        for sourceAlbum in sourceAlbums {
+            if sourceAlbum.isExternalStoryLight {
+                let duplicate = destinationAlbums.first {
+                    guard let shareId = sourceAlbum.shareId, !shareId.isEmpty else { return false }
+                    return $0.shareId == shareId
+                }
+                if let duplicate {
+                    for image in sourceAlbum.images as? Set<ImageEntity> ?? [] {
+                        image.album = duplicate
+                    }
+                    context.delete(sourceAlbum)
+                } else {
+                    sourceAlbum.user = destination
+                }
+                continue
+            }
+
+            let slot = sourceAlbum.ownedStoryLightSlot ?? 1
+            let target = destinationOwnedAlbum(slot: slot)
+            for image in sourceAlbum.images as? Set<ImageEntity> ?? [] {
+                image.album = target
+            }
+            // Preserve every photo even if combining old and newly captured data
+            // temporarily exceeds the normal per-folder quota.
+            target.maxImages = max(target.maxImages, Int32((target.images as? Set<ImageEntity>)?.count ?? 0))
+            context.delete(sourceAlbum)
+        }
+
+        context.delete(source)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            print("❌ Failed to merge temporary Story Lights into verified account: \(error)")
+        }
+    }
+
+    /// Ensures first-time users always have both permanent empty folders.
+    func ensureDefaultAlbumsForCurrentUser() {
+        if currentUser == nil || currentUser?.isDeleted == true {
+            let context = persistentContainer.viewContext
+            let localRequest: NSFetchRequest<UserEntity> = UserEntity.fetchRequest()
+            localRequest.predicate = NSPredicate(
+                format: "firebaseUID == nil OR firebaseUID == ''"
+            )
+
+            if let localUser = try? context.fetch(localRequest).first {
+                currentUser = localUser
+            } else {
+                let localUser = UserEntity(context: context)
+                localUser.id = UUID()
+                localUser.email = ""
+                localUser.maxImagesPerAlbum = 10
+                createDefaultAlbums(for: localUser, context: context)
+                currentUser = localUser
+                try? context.save()
+            }
+        }
+
+        guard let currentUser, !currentUser.isDeleted else { return }
+        createDefaultAlbumsIfNeeded(for: currentUser, context: persistentContainer.viewContext)
+        notifyRepositoryChanged()
+    }
+
+    func clearCurrentUser() {
+        currentUser = nil
+        notifyRepositoryChanged()
+    }
+
+    private func notifyRepositoryChanged() {
+        NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: nil)
     }
 
     func getCurrentUser() -> UserEntity? {

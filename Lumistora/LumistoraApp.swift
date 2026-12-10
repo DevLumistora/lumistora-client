@@ -104,6 +104,7 @@ struct LumistoraApp: App {
         // App Check factory MUST be set before Firebase is configured.
         AppCheck.setAppCheckProviderFactory(LumistoraAppCheckFactory())
         FirebaseApp.configure()
+        InstallationLifecycle.prepareAfterFirebaseConfiguration()
         Crashlytics.crashlytics().setCustomValue("swiftui", forKey: "app_lifecycle")
         // Establish identity on the main actor once configuration is complete.
         Task { @MainActor in AuthManager.shared.start() }

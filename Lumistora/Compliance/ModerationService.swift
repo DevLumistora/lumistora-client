@@ -86,11 +86,12 @@ final class ModerationService {
     /// the `reports` collection and acts within 24h.
     func reportCapsule(shareId: String?, senderId: String?, senderName: String?,
                        senderUsername: String? = nil,
-                       reason: ReportReason, note: String?) async throws {
+                       reason: ReportReason, note: String?, commentId: String? = nil) async throws {
         guard let reporter = Auth.auth().currentUser?.uid else { return }
         let payload: [String: Any] = [
             "reporterUid": reporter,
             "shareId": shareId ?? "",
+            "commentId": commentId ?? "",
             "senderId": senderId ?? "",
             "senderName": senderName ?? "",
             "senderUsername": senderUsername ?? "",

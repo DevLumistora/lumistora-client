@@ -1,13 +1,15 @@
 import SwiftUI
-import SafariServices
 
 struct BrandDetectionView: View {
     let brands: [BrandDetectionResult]
     let productInfo: ProductInfo?
+    let sourceImage: UIImage?
+    @State private var showLens = false
     
-    init(brands: [BrandDetectionResult], productInfo: ProductInfo? = nil) {
+    init(brands: [BrandDetectionResult], productInfo: ProductInfo? = nil, sourceImage: UIImage? = nil) {
         self.brands = brands
         self.productInfo = productInfo
+        self.sourceImage = sourceImage
     }
     
     var body: some View {
@@ -47,32 +49,12 @@ struct BrandDetectionView: View {
                 }
             }
             
-            // Explore Similar Products Button
-            if let productInfo = productInfo {
-                if productInfo.isValid {
-                    ExploreSimilarProductsButton(productInfo: productInfo)
-                        .padding(.top, 8)
-                } else {
-                    // Debug: Show why button isn't appearing
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Debug Info:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text("Brand: \(productInfo.brand ?? "nil")")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Text("Product: \(productInfo.product ?? "nil")")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Text("Valid: \(productInfo.isValid ? "Yes" : "No")")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.top, 8)
-                    .padding()
-                    .background(Color.yellow.opacity(0.1))
-                    .cornerRadius(8)
+            if sourceImage != nil {
+                Button { showLens = true } label: {
+                    Label("Search with Google Lens", systemImage: "viewfinder")
                 }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 8)
             }
         }
         .padding()
@@ -109,6 +91,9 @@ struct BrandDetectionView: View {
                 )
         )
         .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6)
+        .sheet(isPresented: $showLens) {
+            if let sourceImage { ExploreProductsView(image: sourceImage) }
+        }
     }
 }
 
@@ -210,140 +195,6 @@ struct BrandCard: View {
             return .orange
         } else {
             return .red
-        }
-    }
-}
-
-// MARK: - Explore Similar Products Button
-struct ExploreSimilarProductsButton: View {
-    let productInfo: ProductInfo
-    @State private var isPressed = false
-    @State private var showSafari = false
-    @State private var safariURL: URL?
-    
-    var body: some View {
-        Button(action: {
-            openProductSearch()
-        }) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.title3)
-                    .foregroundColor(.white)
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Explore Similar Products")
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white)
-                    
-                    Text(buildSearchDescription())
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.9))
-                }
-                
-                Spacer()
-                
-                Image(systemName: "arrow.up.right.square")
-                    .font(.title3)
-                    .foregroundColor(.white)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(
-                            LinearGradient(
-                                gradient: Gradient(colors: [
-                                    Color.blue,
-                                    Color.purple
-                                ]),
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(
-                            LinearGradient(
-                                gradient: Gradient(colors: [
-                                    Color.white.opacity(0.2),
-                                    Color.white.opacity(0.0)
-                                ]),
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(
-                        LinearGradient(
-                            gradient: Gradient(colors: [
-                                Color.white.opacity(0.4),
-                                Color.white.opacity(0.1)
-                            ]),
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: .blue.opacity(0.4), radius: 16, y: 8)
-            .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.easeInOut(duration: 0.1), value: isPressed)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in isPressed = true }
-                .onEnded { _ in isPressed = false }
-        )
-        .sheet(isPresented: $showSafari) {
-            if let safariURL = safariURL {
-                SafariView(url: safariURL)
-            }
-        }
-    }
-    
-    private func buildSearchDescription() -> String {
-        var parts: [String] = []
-        // Gender is optional - include if available
-        if let gender = productInfo.gender {
-            parts.append(gender.capitalized)
-        }
-        // Brand is required
-        if let brand = productInfo.brand {
-            parts.append(brand)
-        }
-        // Product is required
-        if let product = productInfo.product {
-            parts.append(product)
-        }
-        
-        // If no parts, return a default message
-        if parts.isEmpty {
-            return "Similar products"
-        }
-        
-        return parts.joined(separator: " • ")
-    }
-    
-    private func openProductSearch() {
-        guard let url = ProductAnalyzer.shared.generateSearchURL(for: productInfo) else {
-            print("❌ Failed to generate search URL")
-            return
-        }
-        
-        // Open in Safari
-        if UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        } else {
-            print("❌ Cannot open URL: \(url)")
-            // Fallback to in-app SafariViewController (often works better on Simulator)
-            safariURL = url
-            showSafari = true
         }
     }
 }

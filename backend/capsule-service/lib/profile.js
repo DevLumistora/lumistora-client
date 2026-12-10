@@ -22,12 +22,16 @@ const v = require("./validation");
 const USERNAMES = "usernames";
 const USERS = "users";
 const SHARES = "shares";
+const DELETED_USERNAMES = "deletedUsernames";
 
 function usernameRef(username) {
   return db.collection(USERNAMES).doc(username);
 }
 function userRef(uid) {
   return db.collection(USERS).doc(uid);
+}
+function deletedUsernameRef(username) {
+  return db.collection(DELETED_USERNAMES).doc(username);
 }
 
 /**
@@ -46,6 +50,13 @@ async function registerProfile(req, res) {
     const meSnap = await tx.get(userRef(uid));
     const oldUsername = meSnap.exists ? meSnap.data().username : null;
     const targetSnap = await tx.get(usernameRef(username));
+    const deletedTargetSnap = await tx.get(deletedUsernameRef(username));
+
+    if (deletedTargetSnap.exists) {
+      throw Errors.forbidden(
+        "That username belonged to a deleted account and is no longer available."
+      );
+    }
 
     if (targetSnap.exists && targetSnap.data().uid !== uid) {
       throw Errors.forbidden("That username is already taken.");
@@ -90,8 +101,13 @@ async function checkUsername(req, res) {
     return res.json({ available: false, reason: e.message });
   }
   const snap = await usernameRef(username).get();
-  const available = !snap.exists || snap.data().uid === uid;
-  res.json({ available, username });
+  const deletedSnap = await deletedUsernameRef(username).get();
+  const available = !deletedSnap.exists && (!snap.exists || snap.data().uid === uid);
+  res.json({
+    available,
+    username,
+    reason: deletedSnap.exists ? "That account was deleted." : null,
+  });
 }
 
 /**
@@ -102,7 +118,15 @@ async function checkUsername(req, res) {
 async function lookupUser(req, res) {
   const username = v.requireUsername(req.query.u);
   const snap = await usernameRef(username).get();
-  if (!snap.exists) throw Errors.notFound("No Lumistora user with that username.");
+  if (!snap.exists) {
+    const deletedSnap = await deletedUsernameRef(username).get();
+    if (deletedSnap.exists) {
+      throw Errors.gone(
+        "This Lumistora account was deleted and can no longer receive Story Lights."
+      );
+    }
+    throw Errors.notFound("No Lumistora user with that username.");
+  }
   const data = snap.data();
   if (data.uid === req.uid) throw Errors.invalid("You can't share a capsule with yourself.");
   res.json({
@@ -116,7 +140,9 @@ async function lookupUser(req, res) {
 /** Admin-side resolver reused by the share-create path. */
 async function resolveUsername(username) {
   const snap = await usernameRef(username).get();
-  return snap.exists ? { username, ...snap.data() } : null;
+  if (snap.exists) return { username, ...snap.data() };
+  const deletedSnap = await deletedUsernameRef(username).get();
+  return deletedSnap.exists ? { username, deleted: true } : null;
 }
 
 /**
@@ -127,6 +153,8 @@ async function resolveUsername(username) {
  */
 async function deleteAccount(req, res) {
   const uid = req.uid;
+  await userRef(uid).set({ deleting: true }, { merge: true });
+  await require("./comments").deleteAccountComments(uid);
 
   // 1) Revoke outgoing shares and delete their ciphertext blobs.
   const outgoing = await db.collection(SHARES).where("senderUid", "==", uid).get();
@@ -140,18 +168,37 @@ async function deleteAccount(req, res) {
     })
   );
 
-  // 2) Release the username reservation.
+  // 2) Remove incoming payloads that can no longer be opened.
+  const incoming = await db.collection(SHARES).where("recipientUid", "==", uid).get();
+  await Promise.all(
+    incoming.docs.map(async (doc) => {
+      const blobPath = doc.data().blobPath;
+      if (blobPath) {
+        await bucket().file(blobPath).delete({ ignoreNotFound: true }).catch(() => {});
+      }
+      await doc.ref.delete();
+    })
+  );
+
+  // 3) Replace the username reservation with a deletion tombstone. Keeping the
+  // handle unavailable prevents cached recipient entries from ever being routed
+  // to a different account and lets senders see an accurate error.
   const meSnap = await userRef(uid).get();
   const username = meSnap.exists ? meSnap.data().username : null;
   if (username) {
-    const uSnap = await usernameRef(username).get();
-    if (uSnap.exists && uSnap.data().uid === uid) {
-      await usernameRef(username).delete();
-    }
+    await db.runTransaction(async (tx) => {
+      const uSnap = await tx.get(usernameRef(username));
+      if (uSnap.exists && uSnap.data().uid === uid) {
+        tx.delete(usernameRef(username));
+      }
+      tx.set(deletedUsernameRef(username), {
+        deletedAt: FieldValue.serverTimestamp(),
+      });
+      tx.delete(userRef(uid));
+    });
+  } else {
+    await userRef(uid).delete().catch(() => {});
   }
-
-  // 3) Delete the private profile doc (best-effort; subcollections purge via TTL).
-  await userRef(uid).delete().catch(() => {});
 
   res.json({ status: "deleted" });
 }

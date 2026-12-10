@@ -19,6 +19,21 @@ service cloud.firestore {
       }
     }
 
+    // Shared conversations are accessed only through the authenticated service.
+    // Membership is never writable from a device, including by a folder owner.
+    match /storyLightThreads/{threadId}/{document=**} {
+      allow read, write: if false;
+    }
+    match /storyLightComments/{commentId} {
+      allow read, write: if false;
+    }
+    match /storyLightGrants/{shareId} {
+      allow read, write: if false;
+    }
+    match /storyLightCommentLimits/{uid} {
+      allow read, write: if false;
+    }
+
     // Public username directory. Any signed-in user may look up a single handle
     // (to address + E2E-encrypt a capsule) but may NOT enumerate the collection
     // or write it — the Capsule Share service owns all writes via the Admin SDK.

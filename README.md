@@ -10,7 +10,7 @@ An AI-powered photo management iOS application that uses Google Cloud Vision API
 - 📦 **Capsule Organization**: Organize photos into capsules (albums) with configurable image limits
 - 🎨 **Brand Detection**: Automatically detect brands and products in images
 - 🤝 **In-app Capsule Sharing (E2E encrypted)**: Send a capsule directly to another user by their **@username** — encrypted on-device and wrapped to the recipient's key, so the server never sees your photos. It lands in their **inbox** to accept or decline. Nothing leaves the app.
-- 🛍️ **Shoppable Received Capsules**: Tap a detected item in a received photo to shop it (eBay)
+- 🛍️ **Explore Products**: Share a photo to the Google app’s Lens action to view visual product results
 - 📱 **Phone-verified identity + @username**: Anonymous by default; a verified phone number and a unique username establish a durable identity when sharing (Sign in with Apple optional for recovery)
 - 📊 **Minimal first-party analytics**: Login and key-activity tracking via Firebase (no cross-app tracking, no ATT prompt)
 - 💾 **Local-first Storage**: Your photos and metadata stay on device (Core Data); only explicitly shared capsules leave it, encrypted

@@ -12,6 +12,7 @@ struct ReportSheet: View {
     let senderId: String?
     let senderName: String?
     var senderUsername: String? = nil
+    var commentId: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var reason: ModerationService.ReportReason = .sexual
@@ -50,7 +51,7 @@ struct ReportSheet: View {
                     }
                 }
             }
-            .navigationTitle("Report capsule")
+            .navigationTitle(commentId == nil ? "Report capsule" : "Report comment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
@@ -63,7 +64,7 @@ struct ReportSheet: View {
             do {
                 try await ModerationService.shared.reportCapsule(
                     shareId: shareId, senderId: senderId, senderName: senderName,
-                    senderUsername: senderUsername, reason: reason, note: note)
+                    senderUsername: senderUsername, reason: reason, note: note, commentId: commentId)
                 submitted = true
             } catch {
                 errorMessage = error.localizedDescription

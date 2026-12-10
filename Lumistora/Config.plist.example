@@ -6,8 +6,6 @@
     <string></string>
     <key>VisionProxyURL</key>
     <string></string>
-    <key>ShoppingProxyURL</key>
-    <string></string>
     <key>CapsuleServiceURL</key>
     <string></string>
 </dict>

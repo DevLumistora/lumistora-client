@@ -9,7 +9,23 @@
 
 import SwiftUI
 
+struct StoryLightDownloadBadge: View {
+    let allowsDownloads: Bool
+
+    var body: some View {
+        Label(allowsDownloads ? "Downloadable · Comments on" : "Downloads off · Comments on",
+              systemImage: allowsDownloads ? "arrow.down.circle" : "lock")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(allowsDownloads ? "Downloads allowed. Comments allowed." : "Downloads disabled. Comments allowed.")
+    }
+}
+
 struct InboxView: View {
+    var initialShareId: String? = nil
+    var onInboxChanged: () -> Void = {}
+
     @EnvironmentObject private var auth: AuthManager
     @ObservedObject private var profile = ProfileManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +35,7 @@ struct InboxView: View {
     @State private var errorMessage: String?
     @State private var selected: InboxItem?
     @State private var showSetup = false
+    @State private var didOpenInitialShare = false
 
     private var ready: Bool { auth.hasDurableIdentity && profile.hasUsername }
 
@@ -44,7 +61,12 @@ struct InboxView: View {
             }
             .task { if ready { await load() } }
             .sheet(item: $selected) { item in
-                InboxItemView(item: item, onFinished: { Task { await load() } })
+                InboxItemView(item: item, onFinished: {
+                    Task {
+                        await load()
+                        onInboxChanged()
+                    }
+                })
                     .environmentObject(auth)
             }
             .sheet(isPresented: $showSetup) { IdentitySetupView() }
@@ -81,6 +103,7 @@ struct InboxView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 Text("from @\(item.senderUsername ?? "someone") · \(item.itemCount ?? 0) photos")
                     .font(.caption).foregroundColor(.secondary)
+                StoryLightDownloadBadge(allowsDownloads: item.allowsDownloads == true)
             }
             Spacer()
             Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
@@ -113,6 +136,12 @@ struct InboxView: View {
         loading = true; errorMessage = nil
         do {
             items = try await CapsuleShareService.shared.inbox()
+            if !didOpenInitialShare,
+               let initialShareId,
+               let initial = items.first(where: { $0.shareId == initialShareId }) {
+                didOpenInitialShare = true
+                selected = initial
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -172,6 +201,13 @@ private struct InboxItemView: View {
             Text("\(item.itemCount ?? 0) photos").foregroundColor(.secondary)
             Text("Shared by @\(item.senderUsername ?? "someone")")
                 .font(.footnote).foregroundColor(.secondary)
+            StoryLightDownloadBadge(allowsDownloads: item.allowsDownloads == true)
+
+            if item.discussionId != nil {
+                Text("Photo comments are shared with the sender and everyone who receives this Story Light, including future recipients.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).padding(.horizontal)
+            }
 
             Button {
                 if legalAccepted { open() } else { showLegal = true }
@@ -222,6 +258,12 @@ private struct InboxItemView: View {
                 senderUsername: decoded.manifest.senderUsername
             )).font(.title3).bold()
             Text("\(decoded.manifest.images.count) photos").foregroundColor(.secondary)
+            StoryLightDownloadBadge(allowsDownloads: decoded.manifest.canDownload)
+            Text(decoded.manifest.canDownload
+                 ? "The sender allows you to save these photos to Photos."
+                 : "You can view these photos in Lumistora. The sender hasn’t allowed downloads.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).padding(.horizontal)
 
             Button { addToLibrary(decoded) } label: {
                 Label("Add to my Story Lights", systemImage: "tray.and.arrow.down.fill").frame(maxWidth: .infinity)

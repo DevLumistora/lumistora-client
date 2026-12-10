@@ -78,10 +78,13 @@ extension AlbumEntity {
 
     var ownedStoryLightSlot: Int? {
         guard !isExternalStoryLight else { return nil }
+        if ownedSlot == 1 || ownedSlot == 2 { return Int(ownedSlot) }
         return StoryLightNaming.ownedSlot(for: name)
     }
 
     var isProtectedStoryLight: Bool { ownedStoryLightSlot != nil }
+
+    var canDownloadPhotos: Bool { !isExternalStoryLight || allowsDownloads }
 }
 
 extension Notification.Name {
@@ -128,7 +131,7 @@ class AlbumManager {
     }
 
     func canAddImage(to album: AlbumEntity) -> Bool {
-        guard !album.isExternalStoryLight else { return false }
+        if album.isExternalStoryLight && album.sourceAlbumId == nil { return false }
         guard let images = album.images as? Set<ImageEntity> else { return true }
         let currentCount = Int32(images.count)
         return currentCount < album.maxImages
@@ -239,6 +242,48 @@ class AlbumManager {
         return Array(images).sorted { ($0.timestamp ?? Date.distantPast) > ($1.timestamp ?? Date.distantPast) }
     }
 
+    func importLivePhoto(
+        _ data: Data,
+        photoID: UUID,
+        into album: AlbumEntity,
+        source: String
+    ) throws {
+        let id = photoID.uuidString.lowercased()
+        guard !getImages(for: album).contains(where: { $0.commentPhotoID == id }) else { return }
+        guard let decoded = UIImage(data: data) else { throw LiveStoryLightError.invalidPhoto }
+        let path = try ImageStorageManager.shared.saveImageData(data)
+        let entity = ImageEntity(context: viewContext)
+        entity.id = album.isExternalStoryLight ? UUID() : photoID
+        entity.sourceImageId = album.isExternalStoryLight ? id : nil
+        entity.filePath = path
+        entity.timestamp = Date()
+        entity.latitude = 0
+        entity.longitude = 0
+        entity.importSource = source
+        entity.isIndexed = false
+        let dimensions = decoded.size
+        entity.width = Int32(dimensions.width)
+        entity.height = Int32(dimensions.height)
+        entity.album = album
+        do {
+            try viewContext.save()
+            NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: album.objectID)
+            IndexingQueue.shared.addImage(entity)
+        } catch {
+            viewContext.rollback()
+            ImageStorageManager.shared.deleteImage(at: path)
+            throw error
+        }
+    }
+
+    func removePhotoAfterRemoteDeletion(_ image: ImageEntity) throws {
+        let path = image.filePath
+        viewContext.delete(image)
+        try viewContext.save()
+        if let path { ImageStorageManager.shared.deleteImage(at: path) }
+        NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: nil)
+    }
+
     func deleteImage(_ imageEntity: ImageEntity, completion: @escaping (Bool, String?) -> Void) {
         deleteImages([imageEntity], completion: completion)
     }
@@ -250,68 +295,144 @@ class AlbumManager {
             return
         }
 
-        let context = viewContext
+        guard imageEntities.allSatisfy({ $0.album?.isExternalStoryLight == false }) else {
+            completion(false, "Only the Story Light owner can delete its photos.")
+            return
+        }
 
-        let filePaths = imageEntities.compactMap(\.filePath)
-        imageEntities.forEach(context.delete)
+        guard !imageEntities.contains(where: {
+            guard let album = $0.album else { return false }
+            return IndexingQueue.shared.isIndexing(album)
+        }) else {
+            completion(false, "This Story Light is finishing photo indexing. Please try again in a moment.")
+            return
+        }
 
-        do {
-            try context.save()
-            filePaths.forEach { ImageStorageManager.shared.deleteImage(at: $0) }
-            NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: nil)
-            completion(true, nil)
-        } catch {
-            context.rollback()
-            completion(false, "Failed to delete images: \(error.localizedDescription)")
+        Task { @MainActor in
+            do {
+                for image in imageEntities {
+                    try await LiveStoryLightService.shared.deleteSharedPhoto(image)
+                }
+                completion(true, nil)
+            } catch {
+                completion(false, "Couldn’t delete every photo: \(error.localizedDescription)")
+            }
         }
     }
 
     func deleteAllImages(from album: AlbumEntity, completion: @escaping (Bool, String?) -> Void) {
-        let context = viewContext
-
+        guard !album.isExternalStoryLight else {
+            completion(false, "Only the Story Light owner can delete its photos.")
+            return
+        }
+        guard !IndexingQueue.shared.isIndexing(album) else {
+            completion(false, "This Story Light is finishing photo indexing. Please try again in a moment.")
+            return
+        }
         // Get all images in the album
         guard let images = album.images as? Set<ImageEntity> else {
             completion(true, nil)
             return
         }
-
-        let filePaths = images.compactMap(\.filePath)
-        images.forEach(context.delete)
-
-        do {
-            try context.save()
-            filePaths.forEach { ImageStorageManager.shared.deleteImage(at: $0) }
-            NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: album.objectID)
-            completion(true, nil)
-        } catch {
-            context.rollback()
-            completion(false, "Failed to delete all images: \(error.localizedDescription)")
-        }
+        deleteImages(Array(images), completion: completion)
     }
 
-    /// Deletes an imported Story Light as one Core Data transaction, then removes
-    /// its image files only after the database no longer references them.
+    /// Received Story Lights belong to the sender, including their local copy.
     func deleteExternalStoryLight(
         _ album: AlbumEntity,
         completion: @escaping (Bool, String?) -> Void
     ) {
-        guard album.isExternalStoryLight else {
-            completion(false, "Story Light 1 and Story Light 2 cannot be deleted. You can open either one and delete all of its photos.")
+        completion(false, "Only the Story Light owner can delete a shared Story Light.")
+    }
+
+    /// Called only after the server confirms that the owner deleted the shared
+    /// Story Light. The default slot is recreated with a fresh identity.
+    func removeOwnedStoryLightAfterServerDeletion(
+        _ album: AlbumEntity,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard !album.isExternalStoryLight, album.ownedStoryLightSlot != nil else {
+            completion(false, "Only the owner can delete this Story Light.")
             return
         }
+        removeAlbumLocally(album, recreateDefaultSlot: true, completion: completion)
+    }
 
+    /// Removes an imported copy only when the server reports its owner deleted it.
+    func removeReceivedStoryLightAfterRevocation(
+        _ album: AlbumEntity,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard album.isExternalStoryLight else {
+            completion(false, "This Story Light belongs to you.")
+            return
+        }
+        removeAlbumLocally(album, recreateDefaultSlot: false, completion: completion)
+    }
+
+    private func removeAlbumLocally(
+        _ album: AlbumEntity,
+        recreateDefaultSlot: Bool,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
         let context = viewContext
         let filePaths = (album.images as? Set<ImageEntity> ?? []).compactMap(\.filePath)
         context.delete(album)
-
         do {
             try context.save()
             filePaths.forEach { ImageStorageManager.shared.deleteImage(at: $0) }
+            if recreateDefaultSlot { UserManager.shared.ensureDefaultAlbumsForCurrentUser() }
             NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: nil)
             completion(true, nil)
         } catch {
             context.rollback()
-            completion(false, "Failed to delete the external Story Light: \(error.localizedDescription)")
+            completion(false, "Couldn’t remove the Story Light: \(error.localizedDescription)")
+        }
+    }
+
+    /// Renames either an owned or received Story Light while retaining its stable
+    /// ownership/read-only identity. Display names are no longer used as IDs.
+    func renameAlbum(
+        _ album: AlbumEntity,
+        to proposedName: String,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard !IndexingQueue.shared.isIndexing(album) else {
+            completion(false, "This Story Light is finishing photo indexing. Please try again in a moment.")
+            return
+        }
+        let trimmed = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            completion(false, "Enter a folder name.")
+            return
+        }
+        guard trimmed.count <= 60 else {
+            completion(false, "Folder names can contain up to 60 characters.")
+            return
+        }
+        guard let user = album.user else {
+            completion(false, "This Story Light is no longer available.")
+            return
+        }
+
+        let duplicate = getAlbums(for: user).contains {
+            $0.objectID != album.objectID
+                && ($0.name ?? "").localizedCaseInsensitiveCompare(trimmed) == .orderedSame
+        }
+        guard !duplicate else {
+            completion(false, "Another Story Light already uses that name.")
+            return
+        }
+
+        album.name = trimmed
+        album.isUserRenamed = true
+        do {
+            try viewContext.save()
+            NotificationCenter.default.post(name: .storyLightRepositoryDidChange, object: album.objectID)
+            completion(true, nil)
+        } catch {
+            viewContext.rollback()
+            completion(false, "Couldn’t rename the Story Light: \(error.localizedDescription)")
         }
     }
 }
